@@ -50,6 +50,7 @@ export function startPerformanceDiagnostics() {
   let firstDrawAt = 0;
   let latestFrame: DrawFrame | undefined;
   let pendingScrollAt = 0;
+  let pendingScrollProgress = 0;
   let latestScrollResponse: number | undefined;
   let totalActiveFrameTime = 0;
   let totalActiveFrameCount = 0;
@@ -132,12 +133,18 @@ export function startPerformanceDiagnostics() {
     frame.triangles += triangleCount(gl, args[0] ?? 0, count) * instances;
 
     if (pendingScrollAt) {
-      latestScrollResponse = now - pendingScrollAt;
-      if (latestScrollResponse <= FRAME_GAP_LIMIT) {
-        scrollResponses.push(latestScrollResponse);
-        if (scrollResponses.length > 2_000) scrollResponses.shift();
+      const currentProgress = window.__refrayInspect?.().progress;
+      if (typeof currentProgress === 'number' && Number.isFinite(currentProgress)
+        && Math.abs(currentProgress - pendingScrollProgress) >= 0.01) {
+        latestScrollResponse = now - pendingScrollAt;
+        if (latestScrollResponse <= FRAME_GAP_LIMIT) {
+          scrollResponses.push(latestScrollResponse);
+          if (scrollResponses.length > 2_000) scrollResponses.shift();
+        }
+        pendingScrollAt = 0;
+      } else if (now - pendingScrollAt > FRAME_GAP_LIMIT) {
+        pendingScrollAt = 0;
       }
-      pendingScrollAt = 0;
     }
   };
 
@@ -158,7 +165,10 @@ export function startPerformanceDiagnostics() {
   }
 
   const markScrollInput = () => {
-    if (!pendingScrollAt) pendingScrollAt = performance.now();
+    if (!pendingScrollAt) {
+      pendingScrollAt = performance.now();
+      pendingScrollProgress = window.__refrayInspect?.().progress ?? 0;
+    }
   };
   window.addEventListener('wheel', markScrollInput, { passive: true });
   window.addEventListener('touchmove', markScrollInput, { passive: true });
