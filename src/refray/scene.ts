@@ -115,6 +115,7 @@ export class RefrayScene {
   #height = 1;
   #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   #finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+  readonly #performanceDiagnostics = new URLSearchParams(window.location.search).get('perf') === '1';
   #performanceVariant = 'A';
   #performancePaused = false;
   #diagnosticBasicMaterials = new Map<Mesh, Material>();
@@ -225,8 +226,10 @@ export class RefrayScene {
       this.scene,
       this.#opticalMaterial,
     );
-    this.#applyDiagnosticVariant();
-    await this.#setDiagnosticLod(this.#performanceVariant.startsWith('I') ? this.#performanceVariant : '');
+    if (this.#performanceDiagnostics) {
+      this.#applyDiagnosticVariant();
+      await this.#setDiagnosticLod(this.#performanceVariant.startsWith('I') ? this.#performanceVariant : '');
+    }
     this.#capabilities = new CapabilitiesExperience(
       requiredElement(document, '#capabilities'),
       (direction, strength) => {
@@ -353,7 +356,7 @@ export class RefrayScene {
     this.camera.aspect = rect.width / rect.height;
     this.camera.updateProjectionMatrix();
     const lowPower = rect.width < 700 || navigator.hardwareConcurrency <= 4;
-    this.renderer.transmissionResolutionScale = this.#performanceVariant === 'D' || this.#performanceVariant === 'L'
+    this.renderer.transmissionResolutionScale = this.#performanceDiagnostics && (this.#performanceVariant === 'D' || this.#performanceVariant === 'L')
       ? 0.3 : lowPower ? 0.6 : 0.72;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1 : 1.5));
     this.renderer.setSize(rect.width, rect.height, false);
@@ -386,7 +389,7 @@ export class RefrayScene {
     const heroSurface = reduced ? 0 : 1 - MathUtils.smoothstep(progress, 0.12, 0.55);
     this.#surface.y = MathUtils.lerp(this.#surface.y, 0.41, heroSurface);
     this.#surface.w = MathUtils.lerp(this.#surface.w, 0.635, heroSurface);
-    if (this.#performanceVariant === 'F' || this.#performanceVariant === 'L') {
+    if (this.#performanceDiagnostics && (this.#performanceVariant === 'F' || this.#performanceVariant === 'L')) {
       this.#surface.y = 0;
       this.#surface.w = 0;
     }
@@ -594,17 +597,17 @@ export class RefrayScene {
       if (hit) direction.lerp(hit, 1 - Math.exp(-dt / 0.16)).normalize();
       this.#opticalCursor.set(direction.x, direction.y, direction.z, this.#latePressure * lateMotion);
     }
-    if (reduced || this.#performanceVariant === 'F' || this.#performanceVariant === 'L') this.#opticalCursor.w = 0;
+    if (reduced || this.#performanceDiagnostics && (this.#performanceVariant === 'F' || this.#performanceVariant === 'L')) this.#opticalCursor.w = 0;
     this.#lens?.update(bounds, this.#focus, this.#width, this.#height, this.#intelligence?.heroOpacity ?? 1);
     const contactOpticsGain = MathUtils.lerp(1, this.#width <= 700 ? 0.03 : 0.35, MathUtils.smoothstep(progress, 6, 6.7));
     this.#pageLens?.update(bounds, this.#focus, this.#height, contactOpticsGain);
     this.#floor.update(position, radius, floor, progress, this.#sphere.quaternion, this.#width, this.#height, this.#surface.x);
-    if (this.#performanceVariant === 'G' || this.#performanceVariant === 'L') this.#floor.mesh.visible = false;
+    if (this.#performanceDiagnostics && (this.#performanceVariant === 'G' || this.#performanceVariant === 'L')) this.#floor.mesh.visible = false;
     this.#interior.update(this.renderer, bounds, this.#width, this.#height,
-      this.#performanceVariant === 'H' || this.#performanceVariant === 'L' ? undefined : media);
+      this.#performanceDiagnostics && (this.#performanceVariant === 'H' || this.#performanceVariant === 'L') ? undefined : media);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    if (this.#performanceVariant !== 'J' && this.#performanceVariant !== 'L' && this.#lens?.mesh.visible) this.renderer.render(this.#typeScene, this.camera);
+    if ((!this.#performanceDiagnostics || this.#performanceVariant !== 'J' && this.#performanceVariant !== 'L') && this.#lens?.mesh.visible) this.renderer.render(this.#typeScene, this.camera);
   }
 
   inspect() {
@@ -674,6 +677,7 @@ export class RefrayScene {
   }
 
   async setPerformanceVariant(variant: string) {
+    if (!this.#performanceDiagnostics) return;
     if (window.matchMedia('(min-width: 701px)').matches) return;
     const variants = new Set(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I20', 'I10', 'I5', 'J', 'K', 'L', 'M', 'N']);
     if (!variants.has(variant)) throw new Error(`Unknown diagnostic variant: ${variant}`);
