@@ -50,6 +50,10 @@ function stopRenderLoop() {
 }
 
 try {
+  if (new URLSearchParams(location.search).get('perf') === '1') {
+    const { startPerformanceDiagnostics } = await import('./refray/performance-diagnostics');
+    startPerformanceDiagnostics();
+  }
   refrayScene = new RefrayScene(canvas, stage);
   const timeline = new ScrollTimeline();
   timeline.measure(chapters);
