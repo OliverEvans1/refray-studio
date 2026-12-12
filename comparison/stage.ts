@@ -103,6 +103,14 @@ try {
   await scene.load();
   document.querySelector<HTMLElement>('#refray-page')!.dataset.cinematic='ready';
   document.querySelector('#scene-status')!.classList.add('is-hidden');
+  // A hidden iframe can resolve fonts.ready before the title face is requested.
+  // HeroLens checks the computed font before enabling its refraction pass.
+  const title = document.querySelector<HTMLElement>('#hero .hero-title')!;
+  const style = getComputedStyle(title);
+  const face = await document.fonts.load(
+    `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`, title.textContent || 'SEE FURTHER',
+  );
+  if (!face.length) throw Error('Hero typeface unavailable');
   await document.fonts.ready;
   resize();
   window.addEventListener('resize',resize);
