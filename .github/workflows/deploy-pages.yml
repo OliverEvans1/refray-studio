@@ -2,7 +2,7 @@ name: Deploy REFRAY to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, experiment/procedural-glass-lab]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,11 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Ensure the experiment uses the current site
+        if: github.ref_name == 'experiment/procedural-glass-lab'
+        run: |
+          git fetch --depth=1 origin main
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!glass-research' ':!.github/workflows/deploy-pages.yml'
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -34,6 +39,14 @@ jobs:
         run: npm ci
       - name: Build website
         run: npm run build:pages
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+      - name: Add isolated Glass Research Lab
+        run: |
+          find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/website.sha256"
+          node node_modules/typescript/bin/tsc -p glass-research
+          node node_modules/vite/bin/vite.js build --config glass-research/vite.config.ts
+          sha256sum --check --quiet "$RUNNER_TEMP/website.sha256"
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
       - name: Upload website
