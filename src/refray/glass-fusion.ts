@@ -1,6 +1,7 @@
+import type { GlassStudio } from './procedural-glass';
 import {
-  type Camera, MathUtils, type MeshPhysicalMaterial, Mesh, PlaneGeometry, type Scene,
-  ShaderChunk, Vector3, Vector4,
+  type Camera, MathUtils, type ShaderMaterial, Mesh, PlaneGeometry, type Scene,
+  Vector3, Vector4,
 } from 'three';
 
 // Business Intelligence rests at 1. Both sides sample the same path,
@@ -80,44 +81,21 @@ export class GlassFusion {
   readonly #rayScale = { x: 1, y: 1 };
   readonly #neck = { value: 0 };
   readonly #point = new Vector3();
-  readonly #mesh: Mesh<PlaneGeometry, MeshPhysicalMaterial>;
+  readonly #mesh: Mesh<PlaneGeometry, ShaderMaterial>;
 
-  constructor(scene: Scene, glass: MeshPhysicalMaterial) {
-    const material = glass.clone();
-    material.onBeforeCompile = (shader, renderer) => {
-      // Share the actual HDR environment, dispersion, exposure and rim lighting.
-      glass.onBeforeCompile(shader, renderer);
-      shader.uniforms.uDrops = { value: this.#drops };
-      shader.uniforms.uRayScale = { value: this.#rayScale };
-      shader.uniforms.uNeck = this.#neck;
-      shader.vertexShader = `
+  constructor(scene: Scene, studio: GlassStudio) {
+    const material = studio.material({
+      kind:'fusion', field,
+      vertex:`
         varying vec2 vClip;
-        varying vec3 vViewPosition;
-        varying vec3 vWorldPosition;
-        varying vec3 vNormal;
         void main() {
           vClip = position.xy;
-          vViewPosition = vec3(0.,0.,1.);
-          vWorldPosition = vec3(0.);
-          vNormal = vViewPosition;
           gl_Position = vec4(position.xy, 0., 1.);
-        }`;
-      shader.fragmentShader = field + shader.fragmentShader
-        .replace('#include <normal_fragment_begin>', `
-          vec3 pointVS = traceSurface(normalize(vec3(vClip * uRayScale, -1.)));
-          vec3 normal = unionNormal(pointVS);
-          vec3 nonPerturbedNormal = normal;
-          float faceDirection = 1.;
-          float incidence = abs(dot(normal, normalize(pointVS)));
-          float silhouette = smoothstep(.0, max(.045, .93 * fwidth(incidence)), incidence);
-        `)
-        .replace('#include <lights_fragment_begin>',
-          ShaderChunk.lights_fragment_begin.replaceAll('vViewPosition', '(-pointVS)'))
-        .replace('#include <transmission_fragment>',
-          ShaderChunk.transmission_fragment.replace('vWorldPosition',
-            '(cameraPosition + transpose(mat3(viewMatrix)) * pointVS)'))
-        .replace('#include <dithering_fragment>', 'gl_FragColor *= silhouette;');
-    };
+        }`,
+      uniforms:{
+        uDrops:{value:this.#drops}, uRayScale:{value:this.#rayScale}, uNeck:this.#neck,
+      },
+    });
     this.#mesh = new Mesh(new PlaneGeometry(2, 2), material);
     this.#mesh.visible = false;
     this.#mesh.frustumCulled = false;

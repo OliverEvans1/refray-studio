@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#030406">
+<title>Procedural B / Comparison · REFRAY</title><link rel="icon" href="data:,">
+</head><body>
+<main id="viewer" aria-label="REFRAY synchronized comparison"></main>
+<div id="divider" hidden><input type="range" min="0" max="100" value="50" aria-label="Original share"></div>
+<div id="labels" hidden><span>A　Original</span><span>B　Procedural</span></div>
+<output id="status">Preparing the studio…</output>
+<section id="dock" aria-label="Procedural B / Comparison">
+  <div id="options" hidden>
+    <span>Original / Procedural</span>
+    <button id="layout">Split view</button>
+  </div>
+  <div class="row">
+    <strong>REFRAY</strong>
+    <nav aria-label="Renderer"><button data-mode="A">Original</button><button data-mode="B">Procedural</button><button data-mode="compare">Compare</button></nav>
+    <button id="tools" aria-label="Benchmark and playback controls" aria-expanded="false">Tools</button>
+  </div>
+  <div id="tray" hidden>
+    <div class="tools"><button id="pause">Freeze</button>
+    <label>Scene <input id="seek" type="range" min="0" max="7" step=".01" value="0"></label>
+    <button id="home">Reset view</button></div>
+    <div class="tools"><select id="duration" aria-label="Duration per renderer"><option value="15">15 s each</option><option value="60" selected>60 s each</option><option value="300">5 min each</option></select>
+    <button id="run">Run A → B</button><button id="save" disabled>Export JSON</button></div>
+    <p id="help">Benchmark runs one renderer at a time · 3 s warm-up each. Keep this tab visible and the screen orientation fixed.</p>
+    <div id="results"></div>
+  </div>
+</section>
+<script type="module" src="./lab.ts"></script>
+</body></html>

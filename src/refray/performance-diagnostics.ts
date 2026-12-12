@@ -1,6 +1,5 @@
 import { Vector2 } from 'three';
 
-type PerfVariant = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I20' | 'I10' | 'I5' | 'J' | 'K' | 'L' | 'M' | 'N';
 type FrameSample = { interval: number; renderMs: number; calls: number; triangles: number; section: number };
 type TargetSample = { width: number; height: number; samples: number; depth: boolean; format: number; type: number };
 type Inspect = { scene: number; progress: number; targetProgress: number; ready: boolean; triangles?: number };
@@ -9,7 +8,6 @@ type RendererLike = {
   getContext(): WebGLRenderingContext | WebGL2RenderingContext;
   getDrawingBufferSize(target: { x: number; y: number }): { x: number; y: number };
   getPixelRatio(): number;
-  transmissionResolutionScale: number;
   setRenderTarget(target: any, ...args: any[]): unknown;
 };
 
@@ -19,7 +17,6 @@ declare global {
     __refrayPerfBegin?: (time: number, scene: FrameState) => void;
     __refrayPerfEnd?: (time: number) => void;
     __refrayPerfRegisterRenderer?: (renderer: RendererLike) => void;
-    __refrayPerfApplyVariant?: (variant: PerfVariant) => Promise<void> | void;
     __refrayPerfRendererReady?: () => void;
   }
 }
@@ -27,14 +24,6 @@ declare global {
 const MAX_SAMPLES = 36_000;
 const PANEL_INTERVAL_MS = 1_000;
 const GAP_LIMIT_MS = 1_000;
-const labels: Record<PerfVariant, string> = {
-  A: 'A · Baseline', B: 'B · Lean optical material', C: 'C · Transmission off', D: 'D · Transmission 0.30×',
-  E: 'E · Dispersion off', F: 'F · Deformation off', G: 'G · Floor lighting off', H: 'H · Video off',
-  I20: 'I · Geometry ~20k', I10: 'I · Geometry ~10k', I5: 'I · Geometry ~5k',
-  J: 'J · Secondary lens pass off', K: 'K · Panel hidden', L: 'L · Experimental bundle',
-  M: 'M · WebGL paused / DOM baseline', N: 'N · CSS compositor effects off',
-};
-
 const triangleCount = (gl: WebGLRenderingContext | WebGL2RenderingContext, mode: number, count: number) => {
   if (mode === gl.TRIANGLES) return Math.floor(count / 3);
   if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN) return Math.max(0, count - 2);
@@ -82,8 +71,7 @@ export function startPerformanceDiagnostics() {
   let lastDirectionalInputAt = 0;
   let renderer: RendererLike | undefined;
   let targetGl: WebGLRenderingContext | WebGL2RenderingContext | undefined;
-  let activeVariant: PerfVariant = 'A';
-  let variantChangedAt = performance.now();
+  const startedAt = performance.now();
   let renderCpuMs = 0;
 
   const pushSample = (sample: FrameSample) => {
@@ -140,7 +128,6 @@ export function startPerformanceDiagnostics() {
     rendererInfo.floatTexture = extensionNames.includes('OES_texture_float') || extensionNames.includes('EXT_color_buffer_float');
     rendererInfo.halfFloatTexture = extensionNames.includes('OES_texture_half_float') || extensionNames.includes('EXT_color_buffer_half_float');
     rendererInfo.gpuTimerExtension = extensionNames.includes('EXT_disjoint_timer_query_webgl2') || extensionNames.includes('EXT_disjoint_timer_query');
-    rendererInfo.transmissionResolutionScale = next.transmissionResolutionScale;
     const originalSetTarget = next.setRenderTarget.bind(next);
     next.setRenderTarget = (target, ...args) => {
       if (collectingFrame && target) {
@@ -160,8 +147,8 @@ export function startPerformanceDiagnostics() {
     if (inspection.videoTexture) rendererInfo.videoTexture = inspection.videoTexture;
     if (previousRenderTime) {
       const interval = time - previousRenderTime;
-      // Discard the first three seconds after a mode switch to exclude shader/LOD warm-up.
-      if (interval > 0 && interval <= GAP_LIMIT_MS && performance.now() - variantChangedAt > 3_000) {
+      // Discard the first three seconds after startup to exclude shader/LOD warm-up.
+      if (interval > 0 && interval <= GAP_LIMIT_MS && performance.now() - startedAt > 3_000) {
         pushSample({ interval, renderMs: renderCpuMs, calls: pendingCalls, triangles: pendingTriangles, section: previousSection });
       }
     }
@@ -185,7 +172,6 @@ export function startPerformanceDiagnostics() {
     if (!collectingFrame) return;
     renderCpuMs += performance.now();
     collectingFrame = false;
-    if (renderer) rendererInfo.transmissionResolutionScale = renderer.transmissionResolutionScale;
   };
 
   const markScroll = () => { if (!pendingInputAt) pendingInputAt = performance.now(); };
@@ -228,18 +214,14 @@ export function startPerformanceDiagnostics() {
   const panel = document.createElement('aside');
   panel.className = 'refray-perf-panel';
   panel.setAttribute('aria-label', 'REFRAY local performance diagnostics');
-  panel.innerHTML = `<header><b>PERF · LOCAL A/B</b><span class="refray-perf-kpi">— FPS</span><button data-action="collapse" aria-label="Show or hide live details">⌄</button></header>
-    <select aria-label="Diagnostic render variant">${Object.entries(labels).map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}</select>
+  panel.innerHTML = `<header><b>PERF · PROCEDURAL B</b><span class="refray-perf-kpi">— FPS</span><button data-action="collapse" aria-label="Show or hide live details">⌄</button></header>
     <div class="refray-perf-values"></div><footer><button data-action="reset">Reset sample</button><button data-action="copy">Copy report</button><button data-action="hide">Hide panel</button></footer>
-    <small class="refray-perf-scenario">A/B: run both modes down Hero → Contact. After switching, return to Hero, press Reset, then repeat. Copy at Contact.</small><small>Mode changes save the previous run. Wait 3 sec after switching.</small><small class="refray-perf-status" role="status"></small>`;
+    <small class="refray-perf-status" role="status"></small>`;
   const style = document.createElement('style');
   style.textContent = `.refray-perf-panel{position:fixed;z-index:2147483647;top:calc(env(safe-area-inset-top,0px) + 72px);right:9px;width:min(292px,calc(100vw - 18px));max-height:70vh;overflow:auto;padding:10px;border:1px solid #91b6ff66;border-radius:12px;background:#070a11ed;color:#f1f5ff;box-shadow:0 12px 38px #0008;font:10px/1.35 ui-monospace,monospace;pointer-events:none;touch-action:pan-y}.refray-perf-panel header,.refray-perf-panel footer{display:flex;align-items:center;gap:5px;margin-bottom:7px}.refray-perf-panel header b{flex:1;color:#b8d0ff;letter-spacing:.08em}.refray-perf-kpi{color:#f5f7ff;font-variant-numeric:tabular-nums}.refray-perf-panel button,.refray-perf-panel select{min-height:32px;padding:5px 7px;border:1px solid #9dbcfb66;border-radius:7px;background:#111a2a;color:#f4f7ff;font:inherit;touch-action:manipulation;pointer-events:auto}.refray-perf-panel select{width:100%;margin-bottom:8px}.refray-perf-values{display:grid;grid-template-columns:1fr 1fr;gap:5px 8px}.refray-perf-value{min-width:0}.refray-perf-value span{display:block;color:#9daac0}.refray-perf-value strong{display:block;overflow-wrap:anywhere;color:#f6f8ff;font-size:11px;font-variant-numeric:tabular-nums}.refray-perf-panel footer{flex-wrap:wrap;margin:8px 0 0}.refray-perf-panel small{color:#aab5c7}.refray-perf-panel.is-compact .refray-perf-values,.refray-perf-panel.is-compact footer,.refray-perf-panel.is-compact small,.refray-perf-panel.is-collapsed select,.refray-perf-panel.is-collapsed .refray-perf-values,.refray-perf-panel.is-collapsed footer,.refray-perf-panel.is-collapsed small{display:none}.refray-perf-reopen{position:fixed;z-index:2147483647;right:9px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:7px 10px;border:1px solid #9dbcfb66;border-radius:10px;background:#070a11ed;color:#fff;font:11px ui-monospace,monospace;touch-action:manipulation;pointer-events:auto}@media(max-width:600px){.refray-perf-panel{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);right:8px;width:min(272px,calc(100vw - 16px));max-height:62vh}.refray-perf-panel.is-compact{width:min(222px,calc(100vw - 16px));padding:6px 8px}.refray-perf-panel.is-compact header{margin:0}.refray-perf-panel.is-compact select{margin:5px 0 0;min-height:28px}}`;
-  style.textContent += ':root.refray-perf-no-effects *,:root.refray-perf-no-effects *::before,:root.refray-perf-no-effects *::after{filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;mix-blend-mode:normal!important}';
-  style.textContent += '.refray-perf-panel.is-compact .refray-perf-scenario{display:block;margin-top:6px;max-width:210px;font-size:9px;pointer-events:none}';
   document.head.append(style);
   document.body.append(panel);
   const values = panel.querySelector<HTMLElement>('.refray-perf-values')!;
-  const variantSelect = panel.querySelector<HTMLSelectElement>('select')!;
   let reopen: HTMLButtonElement | null = null;
 
   const report = () => {
@@ -252,12 +234,11 @@ export function startPerformanceDiagnostics() {
     const cpuRenderTimes = samples.map(sample => sample.renderMs);
     const rendererString = String(rendererInfo.renderer ?? '');
     const payload = {
-      title: 'REFRAY Android performance A/B session', capturedAt: new Date().toISOString(),
-      variant: activeVariant, variantLabel: labels[activeVariant], browser: navigator.userAgent,
+      title: 'REFRAY Procedural B', capturedAt: new Date().toISOString(),
+      variant: 'procedural-b', browser: navigator.userAgent,
       viewport: `${innerWidth}x${innerHeight}`, devicePixelRatio: devicePixelRatio,
-      diagnosticGraphicsVariantsSupported: innerWidth <= 700,
       rendererPixelRatio: renderer?.getPixelRatio() ?? null, webglResolution: canvas ? `${canvas.width}x${canvas.height}` : null,
-      drawingBuffer: `${glSize.x}x${glSize.y}`, transmissionResolutionScale: renderer?.transmissionResolutionScale ?? null,
+      drawingBuffer: `${glSize.x}x${glSize.y}`, transmissionTarget: false,
       estimatedPixelWork: { mainFramebufferPixels: mainPixels, observedHelperTargetAllocations: helperPixels,
         summedAllocationArea: mainPixels + helperPixels,
         caveat: 'Allocation-area estimate only. It does not equal shaded pixels, shader texture samples, overdraw, resolve or mipmap work.' },
@@ -265,13 +246,11 @@ export function startPerformanceDiagnostics() {
         ? 'software renderer string detected' : 'hardware acceleration cannot be confirmed from WebGL identifiers alone' },
       renderTargetsObserved: helperTargets,
       methodology: { frameInterval: 'delta between requestAnimationFrame timestamps at actual RefrayScene.render calls; dropped frames included',
-        cpuRenderMs: 'JS wall time inside RefrayScene.render; excludes asynchronous GPU execution', drawCalls: 'wrapped WebGL draw calls counted inside each actual scene render, including Three.js transmission and secondary scene passes',
+        cpuRenderMs: 'JS wall time inside RefrayScene.render; excludes asynchronous GPU execution', drawCalls: 'wrapped WebGL draw calls counted inside each actual scene render, including the secondary typography pass',
         percentiles: 'nearest-rank over at most the latest 36,000 valid rendered-frame intervals; gaps above 1 second excluded', scrollResponse: 'input event to first rendered scene progress change >= 0.01; app-level response, not photon/display latency',
-        warmup: 'first 3 seconds after changing mode excluded from frame statistics', gpuTiming: 'support reported only; GPU timer queries are not run',
+        warmup: 'first 3 seconds after startup excluded from frame statistics', gpuTiming: 'support reported only; GPU timer queries are not run',
         directionCounts: 'counts wheel/touch input directions; position changes are a fallback for keyboard or scrollbar scrolling, and are not frame counts',
-        postprocessing: 'no EffectComposer/post-processing pipeline was found; J isolates the visible secondary lens scene render',
-        domOnly: 'M pauses RefrayScene.render and keeps the browser scroll/RAF running; scene-driven DOM overlays remain frozen, so this is a WebGL submission control, not a pure DOM-only recreation',
-        cssCompositor: 'N disables CSS filter, backdrop-filter and mix-blend-mode rules within this page for comparison; this is an intentionally non-visual diagnostic mode' },
+        postprocessing: "Direct render and independent typography lens where visible" },
       session: { ...stats(samples), averageCpuRenderMs: cpuRenderTimes.length ? cpuRenderTimes.reduce((s,v)=>s+v,0)/cpuRenderTimes.length : null,
         p95CpuRenderMs: percentile(cpuRenderTimes,.95), p99CpuRenderMs: percentile(cpuRenderTimes,.99) },
       sections: [...bySection.entries()].sort(([a],[b]) => a-b).map(([index, frames]) => ({ section: chapterId(index), ...stats(frames),
@@ -288,52 +267,29 @@ export function startPerformanceDiagnostics() {
     const current = latest;
     const canvas = document.querySelector<HTMLCanvasElement>('#sphere-canvas');
     const rows: Array<[string,string]> = [
-      ['Mode', labels[activeVariant]], ['Frames', String(samples.length)],
+      ['Mode', 'Procedural B'], ['Frames', String(samples.length)],
       ['Current FPS', current?.interval ? (1000/current.interval).toFixed(1) : '—'],
-      ['Average / 1% low · 10s', `${recent.averageFps?.toFixed(1) ?? '—'} / ${recent.onePercentLowFps?.toFixed(1) ?? '—'}`],
-      ['P95 / P99 · 10s', `${recent.p95FrameMs.toFixed(1)} / ${recent.p99FrameMs.toFixed(1)} ms`],
+      ['Average / 1% low · 600 frames', `${recent.averageFps?.toFixed(1) ?? '—'} / ${recent.onePercentLowFps?.toFixed(1) ?? '—'}`],
+      ['P95 / P99 · 600 frames', `${recent.p95FrameMs.toFixed(1)} / ${recent.p99FrameMs.toFixed(1)} ms`],
       ['Device / render DPR', `${devicePixelRatio.toFixed(2)} / ${renderer?.getPixelRatio().toFixed(2) ?? '—'}`],
       ['WebGL buffer', canvas ? `${canvas.width}×${canvas.height}` : '—'], ['Draws / triangles', current ? `${current.calls} / ${Math.round(current.triangles).toLocaleString()}` : '—'],
       ['Section', chapterId(activeSection)], ['Scroll latency', lastScrollResponse === null ? 'scroll to measure' : `${lastScrollResponse.toFixed(0)} ms last`],
-      ['GPU', `${rendererInfo.renderer ?? 'collecting…'}`], ['Transmission target', `${renderer?.transmissionResolutionScale.toFixed(2) ?? '—'}× canvas`],
+      ['GPU', `${rendererInfo.renderer ?? 'collecting…'}`], ['CPU render', current ? current.renderMs.toFixed(2)+' ms' : '--'],
     ];
     panel.querySelector<HTMLElement>('.refray-perf-kpi')!.textContent = `${current?.interval ? (1000/current.interval).toFixed(0) : '—'} FPS`;
     values.innerHTML = rows.map(([label,value]) => `<div class="refray-perf-value"><span>${label.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))}</span><strong>${value.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))}</strong></div>`).join('');
   };
 
-  const saveVariantReport = () => {
-    try { const current = report(); localStorage.setItem(`refray-perf:${activeVariant}`, JSON.stringify({ capturedAt: current.capturedAt, variant: current.variant, session: current.session, sections: current.sections, scroll: current.scroll })); } catch { /* local storage can be disabled */ }
-  };
   const hidePanel = () => {
     panel.hidden = true;
     if (!reopen) { reopen = document.createElement('button'); reopen.className = 'refray-perf-reopen'; reopen.textContent = 'PERF'; reopen.onclick = () => { panel.hidden = false; reopen?.remove(); reopen = null; }; document.body.append(reopen); }
   };
-  variantSelect.addEventListener('change', async () => {
-    saveVariantReport();
-    const next = variantSelect.value as PerfVariant;
-    try { await window.__refrayPerfApplyVariant?.(next); }
-    catch (error) {
-      variantSelect.value = activeVariant;
-      const notice = panel.querySelector<HTMLElement>('.refray-perf-status');
-      if (notice) notice.textContent = `Mode ${next} failed: ${error instanceof Error ? error.message : String(error)}`;
-      return;
-    }
-    activeVariant = next;
-    variantChangedAt = performance.now();
-    samples.length = 0; bySection.clear(); scrollLatency.length = 0; renderTargets.clear(); latest = undefined;
-    scrollDirections = { down: 0, up: 0 }; observedScrollY = window.scrollY;
-    previousRenderTime = 0; lastScrollResponse = null;
-    refreshPanel();
-    if (next === 'K') hidePanel();
-  });
   panel.querySelector('[data-action="reset"]')?.addEventListener('click', () => {
-    saveVariantReport(); samples.length = 0; bySection.clear(); scrollLatency.length = 0; renderTargets.clear(); latest = undefined; previousRenderTime = 0; lastScrollResponse = null;
+    pendingInputAt = 0; samples.length = 0; bySection.clear(); scrollLatency.length = 0; renderTargets.clear(); latest = undefined; previousRenderTime = 0; lastScrollResponse = null;
     scrollDirections = { down: 0, up: 0 }; observedScrollY = window.scrollY; refreshPanel();
   });
   panel.querySelector('[data-action="copy"]')?.addEventListener('click', async () => {
-    const previousRuns: unknown[] = [];
-    try { Object.keys(labels).filter(key => key !== activeVariant).forEach(key => { const saved = localStorage.getItem(`refray-perf:${key}`); if (saved) previousRuns.push(JSON.parse(saved)); }); } catch { /* ignore invalid or unavailable local history */ }
-    const output = JSON.stringify({ ...report(), previousRuns }, null, 2);
+    const output = JSON.stringify(report(), null, 2);
     let copied = false;
     try {
       if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(output); copied = true; }
@@ -388,15 +344,9 @@ export function startPerformanceDiagnostics() {
   const interval = window.setInterval(refreshPanel, PANEL_INTERVAL_MS);
   window.__refrayPerfRendererReady = refreshPanel;
   if (innerWidth <= 600) panel.classList.add('is-compact');
-  const initialVariant = new URLSearchParams(location.search).get('variant');
-  if (initialVariant && initialVariant in labels) {
-    const key = initialVariant as PerfVariant;
-    variantSelect.value = key;
-    void (async () => { await window.__refrayPerfApplyVariant?.(key); activeVariant = key; variantChangedAt = performance.now(); })();
-  }
   window.addEventListener('pagehide', () => {
-    clearInterval(interval); saveVariantReport(); style.remove(); dialogStyle.remove(); panel.remove(); reopen?.remove();
-    delete window.__refrayPerfBegin; delete window.__refrayPerfEnd; delete window.__refrayPerfApplyVariant;
+    clearInterval(interval); style.remove(); dialogStyle.remove(); panel.remove(); reopen?.remove();
+    delete window.__refrayPerfBegin; delete window.__refrayPerfEnd;
   }, { once: true });
   refreshPanel();
 }

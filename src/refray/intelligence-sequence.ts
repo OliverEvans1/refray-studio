@@ -1,8 +1,8 @@
 import { fusionPhase, GlassFusion } from './glass-fusion';
-import { prismFunctions } from './liquid-glass';
+import type { GlassStudio } from './procedural-glass';
 import { requiredElement } from './required-element';
 import {
-  type BufferGeometry, type Camera, type Group, MathUtils, Mesh, type MeshPhysicalMaterial, type Scene,
+  type BufferGeometry, type Camera, type Group, MathUtils, Mesh, type ShaderMaterial, type Scene,
   SphereGeometry, Vector2, Vector3, Vector4,
 } from 'three';
 
@@ -20,7 +20,7 @@ const NODE_DATA = [
 ] as const;
 
 type SequenceNode = {
-  mesh: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+  mesh: Mesh<BufferGeometry, ShaderMaterial>;
   label: HTMLElement;
   direction: Vector3;
   wave: Vector4;
@@ -44,7 +44,7 @@ export class IntelligenceSequence {
   #lastProgress = -1;
   heroOpacity = 1;
 
-  constructor(scene: Scene, sphereMaterial: MeshPhysicalMaterial) {
+  constructor(scene: Scene, studio: GlassStudio) {
     this.#section = requiredElement(document, '#intelligence');
     this.#section.dataset.sequenceReady = 'true';
     this.#heroElements = [
@@ -64,49 +64,16 @@ export class IntelligenceSequence {
       this.#labelPlaceholders.set(label, placeholder);
       this.#labelLayer.appendChild(label);
     });
-    // The full-resolution hero mesh (39k triangles) was being drawn once per
-    // analytical node. These smaller bubbles stay optically smooth with a
-    // dedicated, shared 2.1k-triangle sphere instead.
     this.#geometry = new SphereGeometry(1, 40, 28);
-    this.#fusion = new GlassFusion(scene, sphereMaterial);
+    this.#fusion = new GlassFusion(scene, studio);
 
     NODE_DATA.forEach((data, index) => {
-      const material = sphereMaterial.clone();
-      // The node is much smaller than the hero shell. Keep its optical path
-      // proportionate to its radius so the center stays clear rather than milky.
-      material.thickness = 0.72;
-      material.roughness = 0.012;
-      material.clearcoatRoughness = 0.012;
-      material.dispersion = 0.001;
-      material.color.set('#344153');
-      material.attenuationColor.set('#0b1018');
-      material.attenuationDistance = 0.72;
-      // A travelling surface wave changes the silhouette and the reflected
-      // studio lights together. Each cloned material owns its own phase.
       const wave = new Vector4();
-      material.onBeforeCompile = shader => {
-        shader.uniforms.uWave = { value: wave };
-        shader.fragmentShader = 'uniform vec4 uWave;\n' + prismFunctions + shader.fragmentShader
-          .replace('#include <premultiplied_alpha_fragment>',
-            'gl_FragColor.rgb = refrayGlass(gl_FragColor.rgb, normal, geometryViewDir, uWave.z * 0.18, 0.23);');
-        shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform vec4 uWave;')
-          .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-            vec3 axis = normalize(vec3(uWave.xy, 0.62));
-            float d = dot(normal, axis);
-            float phase = d * 6.0 - uWave.z;
-            float offset = uWave.w * sin(phase);
-            objectNormal -= (axis - normal * d) * (6.0 * uWave.w * cos(phase));`)
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * offset;');
-      };
-
+      const material = studio.material({kind:'drop',wave});
       const mesh = new Mesh(this.#geometry, material);
       mesh.name = `REFRAY analytical node ${data.index} ${data.word}`;
       mesh.visible = false;
       scene.add(mesh);
-
-      material.emissive.set('#dceaff');
-      material.emissiveIntensity = 0;
 
       const label = labels[index];
       label.setAttribute('aria-label', `${data.index} ${data.word}`);
@@ -236,24 +203,4 @@ export class IntelligenceSequence {
   }
 
   get nodeCount() { return this.#nodes.length; }
-
-  setDiagnosticMaterial(mode: 'baseline' | 'basic' | 'no-transmission' | 'no-dispersion') {
-    this.#nodes.forEach(({ mesh }) => {
-      const material = mesh.material;
-      if (mode === 'basic') {
-        material.transmission = 0;
-        material.roughness = 0.62;
-        material.clearcoat = 0;
-        material.dispersion = 0;
-        material.envMapIntensity = 0;
-      } else {
-        material.transmission = mode === 'no-transmission' ? 0 : 1;
-        material.roughness = 0.012;
-        material.clearcoat = 0.28;
-        material.dispersion = mode === 'no-dispersion' ? 0 : 0.001;
-        material.envMapIntensity = 1.1;
-      }
-      material.needsUpdate = true;
-    });
-  }
 }

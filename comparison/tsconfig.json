@@ -1,0 +1,4 @@
+{
+ "extends":"../tsconfig.json",
+ "include":["./*.ts","../src/**/*.d.ts","../src/refray/performance-diagnostics.ts"]
+}
