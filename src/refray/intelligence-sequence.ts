@@ -3,7 +3,7 @@ import { prismFunctions } from './liquid-glass';
 import { requiredElement } from './required-element';
 import {
   type BufferGeometry, type Camera, type Group, MathUtils, Mesh, type MeshPhysicalMaterial, type Scene,
-  Vector2, Vector3, Vector4,
+  SphereGeometry, Vector2, Vector3, Vector4,
 } from 'three';
 
 const smooth = (from: number, to: number, value: number) => MathUtils.smoothstep(value, from, to);
@@ -44,7 +44,7 @@ export class IntelligenceSequence {
   #lastProgress = -1;
   heroOpacity = 1;
 
-  constructor(scene: Scene, sphereMaterial: MeshPhysicalMaterial, shellGeometry: BufferGeometry) {
+  constructor(scene: Scene, sphereMaterial: MeshPhysicalMaterial) {
     this.#section = requiredElement(document, '#intelligence');
     this.#section.dataset.sequenceReady = 'true';
     this.#heroElements = [
@@ -64,7 +64,10 @@ export class IntelligenceSequence {
       this.#labelPlaceholders.set(label, placeholder);
       this.#labelLayer.appendChild(label);
     });
-    this.#geometry = shellGeometry;
+    // The full-resolution hero mesh (39k triangles) was being drawn once per
+    // analytical node. These smaller bubbles stay optically smooth with a
+    // dedicated, shared 2.1k-triangle sphere instead.
+    this.#geometry = new SphereGeometry(1, 40, 28);
     this.#fusion = new GlassFusion(scene, sphereMaterial);
 
     NODE_DATA.forEach((data, index) => {

@@ -20,9 +20,6 @@ nav?.classList.remove('is-open', 'is-collapsed');
 menu?.setAttribute('aria-expanded', 'false');
 menu?.setAttribute('aria-label', 'Open navigation');
 
-const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const lowPower = matchMedia('(max-width: 700px)').matches || matchMedia('(pointer: coarse)').matches
-  || (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
 let refrayScene: RefrayScene | undefined;
 let frame = 0;
 let lastFrame = 0;
@@ -34,7 +31,9 @@ function renderLoop(time: number) {
     return;
   }
   frame = requestAnimationFrame(renderLoop);
-  const interval = 1000 / (lowPower || prefersReducedMotion ? 30 : 60);
+  // Let mobile devices use the display's normal 60 Hz cadence. Render quality
+  // is scaled independently in RefrayScene.resize instead of throttling input.
+  const interval = 1000 / 60;
   const elapsed = time - lastFrame;
   if (elapsed < interval - 0.5) return;
   lastFrame = elapsed > interval * 2 ? time : lastFrame + interval;

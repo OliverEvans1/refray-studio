@@ -37,6 +37,7 @@ export class PortfolioExperience {
   #interactive = false;
   #mediaActive = false;
   #source = '';
+  #sourceTimer?: number;
   #playAttempt = 0;
   #disposed = false;
 
@@ -157,13 +158,30 @@ export class PortfolioExperience {
 
   #select(index: number) {
     if (!this.#interactive || index === this.#selectedIndex) return;
+    this.#cancelScheduledSource();
     this.#playAttempt++;
     this.#video.pause();
     this.#selectedIndex = index;
     this.#renderProject(index);
     this.#source = '';
     this.#setStatus(`${this.#activeProject().projectName} selected. The showreel is paused.`);
-    if (this.#mediaActive) this.#loadSelectedSource();
+    if (this.#mediaActive) this.#scheduleSelectedSource();
+  }
+
+  #scheduleSelectedSource(delay = 240) {
+    this.#cancelScheduledSource();
+    if (!this.#activeProject().demoVideo) return;
+    const selected = this.#selectedIndex;
+    this.#sourceTimer = window.setTimeout(() => {
+      this.#sourceTimer = undefined;
+      if (this.#mediaActive && this.#selectedIndex === selected) this.#loadSelectedSource();
+    }, delay);
+  }
+
+  #cancelScheduledSource() {
+    if (this.#sourceTimer === undefined) return;
+    window.clearTimeout(this.#sourceTimer);
+    this.#sourceTimer = undefined;
   }
 
   #onProjectKeydown(event: KeyboardEvent, index: number) {
@@ -227,6 +245,7 @@ export class PortfolioExperience {
 
   async #togglePlayback() {
     if (!this.#interactive) return;
+    this.#cancelScheduledSource();
     if (!this.#video.paused) {
       this.#playAttempt++;
       this.#video.pause();
@@ -318,15 +337,17 @@ export class PortfolioExperience {
     this.#seek.disabled = !this.#interactive || this.#video.readyState < HTMLMediaElement.HAVE_METADATA;
 
     const mediaActive = progress >= 3.78 && progress < 4.24;
-    if (mediaActive && !this.#mediaActive) this.#loadSelectedSource();
+    if (mediaActive && !this.#mediaActive) this.#scheduleSelectedSource(350);
     if (!mediaActive && this.#mediaActive) {
+      this.#cancelScheduledSource();
       this.#playAttempt++;
       this.#video.pause();
     }
     this.#mediaActive = mediaActive;
     if (!mediaActive) return;
     const opacity = reveal(3.78, 3.99, progress) * (1 - reveal(4.01, 4.24, progress));
-    if (this.#video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && this.#video.videoHeight) {
+    if (this.#source === this.#activeProject().demoVideo
+      && this.#video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && this.#video.videoHeight) {
       return { texture: this.#videoTexture, aspect: this.#video.videoWidth / this.#video.videoHeight, opacity };
     }
     const texture = this.#posters[this.#selectedIndex];
@@ -337,6 +358,7 @@ export class PortfolioExperience {
   dispose() {
     this.#disposed = true;
     this.#events.abort();
+    this.#cancelScheduledSource();
     this.#playAttempt++;
     this.#video.pause();
     this.#video.removeAttribute('src');

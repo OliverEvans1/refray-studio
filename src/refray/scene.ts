@@ -208,10 +208,7 @@ export class RefrayScene {
       old.forEach((material) => { material.dispose(); });
     });
 
-    const nodeShell = this.#body?.geometry.clone();
-    if (!nodeShell || !this.#body || !this.#opticalMaterial) throw new Error('The optical sphere mesh is required for the Business Intelligence nodes.');
-    nodeShell.applyMatrix4(this.#body.matrixWorld);
-    nodeShell.scale(1 / SPHERE_RADIUS, 1 / SPHERE_RADIUS, 1 / SPHERE_RADIUS);
+    if (!this.#body || !this.#opticalMaterial) throw new Error('The optical sphere mesh is required for the Business Intelligence nodes.');
 
     this.#sphere = new Group();
     this.#sphere.name = MODEL_FILE;
@@ -220,7 +217,6 @@ export class RefrayScene {
     this.#intelligence = new IntelligenceSequence(
       this.scene,
       this.#opticalMaterial,
-      nodeShell,
     );
     this.#capabilities = new CapabilitiesExperience(
       requiredElement(document, '#capabilities'),
@@ -363,12 +359,12 @@ export class RefrayScene {
     // Limit acceleration after a late frame and converge at every scroll stop.
     const pullback = MathUtils.smoothstep(this.#currentProgress, 4.93, 5.19)
       * (1 - MathUtils.smoothstep(this.#currentProgress, 5.78, 6.07));
-    const speed = 1.18 - .44 * pullback + Math.max(0, Math.abs(distance) - 1) * 2.4;
-    const settleTime = .12 + .092 * pullback;
-    const step = Math.min(0.041 * Math.max(1, Math.abs(distance)), speed * dt);
+    const settleTime = .085 + .025 * pullback;
+    const maxStep = Math.min(.42, .10 + Math.max(0, Math.abs(distance) - 1) * .05);
+    const step = clamp(distance * (1 - Math.exp(-dt / settleTime)), -maxStep, maxStep);
     this.#currentProgress = reduced || Math.abs(distance) < 0.001
       ? this.#targetProgress
-      : this.#currentProgress + clamp(distance * (1 - Math.exp(-dt / settleTime)), -step, step);
+      : this.#currentProgress + step;
     if (reduced) {
       this.#pointerCurrent.set(0, 0);
       this.#focus = 0;
