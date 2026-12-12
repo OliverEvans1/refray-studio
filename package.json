@@ -1,0 +1,25 @@
+{
+  "name": "helios-m09-cinema",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "contact:api": "python -m uvicorn api.contact:app --host 127.0.0.1 --port 8000",
+    "build": "tsc --noEmit && node scripts/build-fernhollow.mjs && vite build",
+    "build:pages": "tsc --noEmit && vite build --config vite.pages.config.ts && node scripts/prepare-github-pages.mjs",
+    "build:fernhollow": "node scripts/build-fernhollow.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4173"
+  },
+  "dependencies": {
+    "gsap": "^3.12.7",
+    "lenis": "^1.1.20",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "esbuild": "^0.25.12",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

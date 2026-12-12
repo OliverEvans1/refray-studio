@@ -1,0 +1,72 @@
+{
+  "background": "#080809",
+  "verticalFov": 43,
+  "defaultPreset": "refray-signature",
+  "transmission": "cyclorama",
+  "presets": {
+    "silver-ribbons": {
+      "label": "Silver ribbons",
+      "direct": { "direction": [-0.75, 0.85, 0.45], "intensity": 0.18 },
+      "emitters": [
+        { "direction": [-0.93, 0.14, 0.24], "width": 0.047, "length": 0.88, "bend": 0.29, "roll": -15, "power": 8.6, "core": 0.65 },
+        { "direction": [-0.78, 0.24, 0.52], "width": 0.024, "length": 0.52, "bend": 0.23, "roll": -19, "power": 1.6 },
+        { "direction": [0.86, 0.37, -0.29], "width": 0.042, "length": 0.65, "bend": -0.30, "roll": 22, "power": 5.9, "core": 0.61 },
+        { "direction": [-0.35, 0.91, -0.13], "width": 0.093, "length": 0.49, "bend": 0.27, "roll": 83, "power": 2.8 },
+        { "direction": [0.38, -0.75, 0.34], "width": 0.054, "length": 0.37, "bend": -0.19, "roll": 68, "power": 1.75 }
+      ]
+    },
+    "dark-field": {
+      "label": "Dark field",
+      "direct": { "direction": [0.65, 0.80, -0.40], "intensity": 0.10 },
+      "emitters": [
+        { "direction": [-0.77, 0.17, -0.67], "width": 0.033, "length": 0.92, "bend": 0.26, "roll": -5, "power": 7.1 },
+        { "direction": [0.58, 0.26, -0.83], "width": 0.045, "length": 0.88, "bend": -0.27, "roll": 18, "power": 8.6 },
+        { "direction": [0.13, -0.67, -0.78], "width": 0.037, "length": 0.67, "bend": 0.57, "roll": 79, "power": 3.8 }
+      ]
+    },
+    "soft-vault": {
+      "label": "Soft vault",
+      "direct": { "direction": [-0.28, 1.0, 0.52], "intensity": 0.25 },
+      "emitters": [
+        { "direction": [-0.39, 0.85, 0.42], "width": 0.185, "length": 0.75, "bend": -0.28, "roll": 72, "power": 5.1 },
+        { "direction": [0.92, -0.17, 0.29], "width": 0.12, "length": 0.61, "bend": 0.06, "roll": 23, "power": 2.0 },
+        { "direction": [-0.86, -0.35, -0.18], "width": 0.080, "length": 0.57, "bend": 0.16, "roll": -24, "power": 1.0 }
+      ]
+    }
+  },
+  "softVaultVariants": {
+    "refray-signature": {
+      "label": "REFRAY Signature",
+      "cycloramaGain": 0.008,
+      "material": { "ior": 1.52, "roughness": 0.005, "transmission": 1, "thickness": 0.164, "dispersion": 0.012, "absorption": 0.045 }
+    },
+    "soft-vault-clear": {
+      "label": "Soft Vault Clear",
+      "cycloramaGain": 0.30,
+      "material": { "ior": 1.50, "roughness": 0.010, "transmission": 1, "thickness": 0.145, "dispersion": 0.010, "absorption": 0.06 },
+      "accents": [
+        { "direction": [-0.48, 0.80, 0.39], "width": 0.028, "length": 0.47, "bend": -0.24, "roll": 72, "power": 1.65, "core": 0.56 },
+        { "direction": [0.94, -0.10, 0.27], "width": 0.027, "length": 0.47, "bend": 0.08, "roll": 23, "power": 1.55, "core": 0.48 }
+      ]
+    },
+    "soft-vault-crystal": {
+      "label": "Soft Vault Crystal",
+      "cycloramaGain": 0.42,
+      "material": { "ior": 1.59, "roughness": 0.005, "transmission": 1, "thickness": 0.180, "dispersion": 0.020, "absorption": 0.07 },
+      "accents": [
+        { "direction": [-0.49, 0.83, 0.30], "width": 0.023, "length": 0.49, "bend": -0.29, "roll": 75, "power": 3.55, "core": 0.66 },
+        { "direction": [0.97, -0.08, 0.13], "width": 0.021, "length": 0.54, "bend": 0.13, "roll": 25, "power": 4.30, "core": 0.61 },
+        { "direction": [-0.90, -0.28, -0.28], "width": 0.029, "length": 0.44, "bend": 0.19, "roll": -30, "power": 2.45, "core": 0.56 }
+      ]
+    },
+    "soft-vault-cinematic": {
+      "label": "Soft Vault Cinematic",
+      "cycloramaGain": 0.34,
+      "material": { "ior": 1.53, "roughness": 0.020, "transmission": 1, "thickness": 0.155, "dispersion": 0.015, "absorption": 0.10 },
+      "accents": [
+        { "direction": [0.76, 0.38, -0.54], "width": 0.038, "length": 0.72, "bend": -0.22, "roll": 14, "power": 5.85, "core": 0.55 },
+        { "direction": [-0.75, -0.06, -0.66], "width": 0.041, "length": 0.57, "bend": 0.21, "roll": -33, "power": 3.10, "core": 0.35 }
+      ]
+    }
+  }
+}

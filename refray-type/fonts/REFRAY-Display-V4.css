@@ -1,0 +1,7 @@
+@font-face {
+  font-family: "REFRAY Display V4";
+  src: url("./REFRAY-Display-V4.woff2") format("woff2"), url("./REFRAY-Display-V4.woff") format("woff");
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+}

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#030406">
+  <meta name="description" content="Independent digital studio building websites and digital products that move business forward.">
+  <title>REFRAY — See Further | Independent Digital Studio</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand-lockup">
+      <a class="wordmark" href="#hero" aria-label="REFRAY home">REFRAY<sup>®</sup></a>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-descriptor">Independent Digital Studio</span>
+    </div>
+    <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+      <a href="#process">Approach</a><a href="#portfolio">Work</a><a href="#pricing">Pricing</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <button class="menu-toggle" type="button" aria-label="Open navigation" aria-controls="site-nav" aria-expanded="false"><span></span><span></span></button>
+  </header>
+
+  <div class="story-stage" aria-label="A single interactive REFRAY glass sphere">
+    <div class="scene-wash" aria-hidden="true"></div>
+    <div class="scene-status" id="scene-status" role="status">Preparing the studio scene</div>
+  </div>
+  <canvas id="sphere-canvas" aria-hidden="true"></canvas>
+
+  <main id="refray-page">
+    <section class="chapter chapter--hero" id="hero" data-scene="0">
+      <div class="hero-copy">
+        <p class="hero-promise">Websites that move<br>business forward</p>
+        <h1 class="hero-title"><span>See</span><span>Further</span></h1>
+      </div>
+      <aside class="hero-services" aria-label="Studio services">
+        <span>Strategy</span><span>Design</span><span>Development</span><span>Motion</span>
+      </aside>
+      <a class="hero-scroll" href="#intelligence"><span class="scroll-arrow" aria-hidden="true"></span><span>Scroll to explore</span></a>
+    </section>
+
+    <section class="chapter chapter--intelligence" id="intelligence" data-scene="1">
+      <div class="orbit-label orbit-label--one" data-optical-node="0"><b>01</b><span>LEADS</span></div>
+      <div class="orbit-label orbit-label--two" data-optical-node="1"><b>02</b><span>TRAFFIC</span></div>
+      <div class="orbit-label orbit-label--three" data-optical-node="2"><b>03</b><span>ROI</span></div>
+      <div class="orbit-label orbit-label--four" data-optical-node="3"><b>04</b><span>AUDIENCE</span></div>
+      <div class="orbit-label orbit-label--five" data-optical-node="4"><b>05</b><span>COMPETITORS</span></div>
+      <div class="orbit-label orbit-label--six" data-optical-node="5"><b>06</b><span>CONVERSION</span></div>
+      <div class="chapter-copy chapter-copy--center">
+        <p class="chapter-kicker">02 / Business intelligence</p>
+        <h2>We study<br>your business.</h2>
+        <p class="chapter-subtitle">Analyze. Find opportunities. Set the direction.</p>
+      </div>
+      <div class="chapter-foot"><span>Research with a commercial purpose</span><span>02 / 08</span></div>
+    </section>
+    <template id="capabilities-slot"></template>
+    <template id="process-slot"></template>
+    <template id="portfolio-slot"></template>
+    <template id="growth-support-slot"></template>
+    <template id="pricing-slot"></template>
+    <template id="contact-slot"></template>
+  </main>
+  <script type="module" src="/src/refray-hero.ts"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "radius": 1.42,
+  "wall": 0.145,
+  "camera": [0.12, 0.16, 5.2],
+  "assemblyRotation": [0, 0.44, -0.24],
+  "panels": [
+    { "name": "Overhead softbox", "position": [-1.4, 3.3, 0.7], "size": [4.1, 1.8], "power": 6.8 },
+    { "name": "Camera-left strip", "position": [-3.35, 0.1, 1.8], "size": [0.82, 4.7], "power": 8.5 },
+    { "name": "Camera-right strip", "position": [3.2, 0.65, 0.15], "size": [0.45, 4.0], "power": 7.5 },
+    { "name": "Rear bounce", "position": [0.55, -0.2, -4.5], "size": [2.4, 3.8], "power": 1.1 },
+    { "name": "Low silver card", "position": [1.35, -1.6, 2.85], "size": [2.15, 0.64], "power": 3.2 }
+  ]
+}
