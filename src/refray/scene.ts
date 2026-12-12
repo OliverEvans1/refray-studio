@@ -2,8 +2,8 @@ import { liquidNormal, liquidVertex, prismFunctions, SurfacePointer, surfacePose
 import { assetURL } from './asset-url';
 import { requiredElement } from './required-element';
 import {
-  AgXToneMapping, Box3, Color, Group, MathUtils, Mesh, MeshPhysicalMaterial, PerspectiveCamera,
-  PMREMGenerator, Scene, ShaderChunk, SRGBColorSpace, Vector2, Vector3, Vector4, WebGLRenderer,
+  AgXToneMapping, Box3, Color, Group, MathUtils, Material, Mesh, MeshPhysicalMaterial, PerspectiveCamera,
+  MeshBasicMaterial, PMREMGenerator, Scene, ShaderChunk, SRGBColorSpace, Vector2, Vector3, Vector4, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
@@ -115,6 +115,13 @@ export class RefrayScene {
   #height = 1;
   #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   #finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+  #performanceVariant = 'A';
+  #performancePaused = false;
+  #diagnosticBasicMaterials = new Map<Mesh, Material>();
+  #diagnosticBasicInstances = new Set<MeshBasicMaterial>();
+  #lodGeometry = new Map<string, Map<Mesh, import('three').BufferGeometry>>();
+  #lodOriginalGeometry = new Map<Mesh, import('three').BufferGeometry>();
+  #activeLod = '';
 
   constructor(canvas: HTMLCanvasElement, stage: HTMLElement) {
     this.stage = stage;
@@ -218,6 +225,8 @@ export class RefrayScene {
       this.scene,
       this.#opticalMaterial,
     );
+    this.#applyDiagnosticVariant();
+    await this.#setDiagnosticLod(this.#performanceVariant.startsWith('I') ? this.#performanceVariant : '');
     this.#capabilities = new CapabilitiesExperience(
       requiredElement(document, '#capabilities'),
       (direction, strength) => {
@@ -344,7 +353,8 @@ export class RefrayScene {
     this.camera.aspect = rect.width / rect.height;
     this.camera.updateProjectionMatrix();
     const lowPower = rect.width < 700 || navigator.hardwareConcurrency <= 4;
-    this.renderer.transmissionResolutionScale = lowPower ? 0.6 : 0.72;
+    this.renderer.transmissionResolutionScale = this.#performanceVariant === 'D' || this.#performanceVariant === 'L'
+      ? 0.3 : lowPower ? 0.6 : 0.72;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1 : 1.5));
     this.renderer.setSize(rect.width, rect.height, false);
   }
@@ -376,6 +386,10 @@ export class RefrayScene {
     const heroSurface = reduced ? 0 : 1 - MathUtils.smoothstep(progress, 0.12, 0.55);
     this.#surface.y = MathUtils.lerp(this.#surface.y, 0.41, heroSurface);
     this.#surface.w = MathUtils.lerp(this.#surface.w, 0.635, heroSurface);
+    if (this.#performanceVariant === 'F' || this.#performanceVariant === 'L') {
+      this.#surface.y = 0;
+      this.#surface.w = 0;
+    }
     this.#updateBackdrop(progress);
     const placementChapter = Math.min(4, Math.floor(progress));
     const localProgress = placementChapter === 1
@@ -580,15 +594,17 @@ export class RefrayScene {
       if (hit) direction.lerp(hit, 1 - Math.exp(-dt / 0.16)).normalize();
       this.#opticalCursor.set(direction.x, direction.y, direction.z, this.#latePressure * lateMotion);
     }
-    if (reduced) this.#opticalCursor.w = 0;
+    if (reduced || this.#performanceVariant === 'F' || this.#performanceVariant === 'L') this.#opticalCursor.w = 0;
     this.#lens?.update(bounds, this.#focus, this.#width, this.#height, this.#intelligence?.heroOpacity ?? 1);
     const contactOpticsGain = MathUtils.lerp(1, this.#width <= 700 ? 0.03 : 0.35, MathUtils.smoothstep(progress, 6, 6.7));
     this.#pageLens?.update(bounds, this.#focus, this.#height, contactOpticsGain);
     this.#floor.update(position, radius, floor, progress, this.#sphere.quaternion, this.#width, this.#height, this.#surface.x);
-    this.#interior.update(this.renderer, bounds, this.#width, this.#height, media);
+    if (this.#performanceVariant === 'G' || this.#performanceVariant === 'L') this.#floor.mesh.visible = false;
+    this.#interior.update(this.renderer, bounds, this.#width, this.#height,
+      this.#performanceVariant === 'H' || this.#performanceVariant === 'L' ? undefined : media);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    if (this.#lens?.mesh.visible) this.renderer.render(this.#typeScene, this.camera);
+    if (this.#performanceVariant !== 'J' && this.#performanceVariant !== 'L' && this.#lens?.mesh.visible) this.renderer.render(this.#typeScene, this.camera);
   }
 
   inspect() {
@@ -639,12 +655,106 @@ export class RefrayScene {
     };
   }
 
+  getPerformanceSnapshot() {
+    const environmentImage = this.#environment?.texture.image as { width?: number; height?: number } | undefined;
+    const videoImage = this.#interior.uniforms.uReel.value?.image as { width?: number; height?: number; videoWidth?: number; videoHeight?: number } | undefined;
+    return {
+      scene: this.#active + 1, progress: this.#currentProgress, ready: this.#ready,
+      environmentMap: environmentImage ? { width: environmentImage.width ?? null, height: environmentImage.height ?? null } : null,
+      videoTexture: videoImage ? { width: videoImage.videoWidth ?? videoImage.width ?? null, height: videoImage.videoHeight ?? videoImage.height ?? null } : null,
+    };
+  }
+
   setSection06Trajectory(variant: 'straight' | 'arc' | 'flyby') {
     this.#section06Camera?.setVariant(variant);
   }
 
   setSection07Trajectory(trajectory: Section07Trajectory) {
     this.#section07Camera?.setTrajectory(trajectory);
+  }
+
+  async setPerformanceVariant(variant: string) {
+    if (window.matchMedia('(min-width: 701px)').matches) return;
+    const variants = new Set(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I20', 'I10', 'I5', 'J', 'K', 'L', 'M', 'N']);
+    if (!variants.has(variant)) throw new Error(`Unknown diagnostic variant: ${variant}`);
+    document.documentElement.classList.toggle('refray-perf-no-effects', variant === 'N');
+    this.#performancePaused = variant === 'M';
+    this.#performanceVariant = variant === 'M' || variant === 'K' ? 'A' : variant;
+    this.#restoreDiagnosticMaterials();
+    await this.#setDiagnosticLod(variant.startsWith('I') ? variant : '');
+    this.#applyDiagnosticVariant();
+    this.resize();
+  }
+
+  get performancePaused() { return this.#performancePaused; }
+
+  #restoreDiagnosticMaterials() {
+    for (const [mesh, material] of this.#diagnosticBasicMaterials) {
+      mesh.material = material;
+    }
+    this.#diagnosticBasicMaterials.clear();
+    this.#diagnosticBasicInstances.forEach(material => material.dispose());
+    this.#diagnosticBasicInstances.clear();
+  }
+
+  #applyDiagnosticVariant() {
+    const variant = this.#performanceVariant;
+    const materials: MeshPhysicalMaterial[] = [];
+    this.#sphere?.traverse(object => {
+      if (object instanceof Mesh && object.material instanceof MeshPhysicalMaterial) materials.push(object.material);
+    });
+    if (this.#opticalMaterial && !materials.includes(this.#opticalMaterial)) materials.push(this.#opticalMaterial);
+
+    if (variant === 'B' && this.#sphere) {
+      this.#sphere.traverse(object => {
+        if (!(object instanceof Mesh) || !(object.material instanceof MeshPhysicalMaterial)) return;
+        const material = new MeshBasicMaterial({ color: '#75829a', transparent: true, opacity: 0.92, depthWrite: false });
+        this.#diagnosticBasicMaterials.set(object, object.material);
+        this.#diagnosticBasicInstances.add(material);
+        object.material = material;
+      });
+      this.#intelligence?.setDiagnosticMaterial('basic');
+      return;
+    }
+    const simpleTransmission = variant === 'C';
+    const simple = variant === 'L';
+    materials.forEach(material => {
+      material.transmission = simpleTransmission ? 0 : 1;
+      material.dispersion = variant === 'E' || simple ? 0 : material === this.#opticalMaterial ? 0.0015 : 0.001;
+      material.needsUpdate = true;
+    });
+    this.#intelligence?.setDiagnosticMaterial(
+      variant === 'C' ? 'no-transmission' : variant === 'E' || simple ? 'no-dispersion' : 'baseline',
+    );
+  }
+
+  async #setDiagnosticLod(variant: string) {
+    if (!this.#sphere) return;
+    if (this.#activeLod) {
+      this.#lodOriginalGeometry.forEach((geometry, mesh) => { mesh.geometry = geometry; });
+      this.#activeLod = '';
+    }
+    if (!variant) return;
+    let simplified = this.#lodGeometry.get(variant);
+    if (!simplified) {
+      const targetTriangles = Number(variant.slice(1)) * 1000;
+      const { SimplifyModifier } = await import('three/addons/modifiers/SimplifyModifier.js');
+      const modifier = new SimplifyModifier();
+      simplified = new Map();
+      this.#sphere.traverse(object => {
+        if (!(object instanceof Mesh)) return;
+        const geometry = object.geometry;
+        this.#lodOriginalGeometry.set(object, geometry);
+        const vertices = geometry.attributes.position.count;
+        const tris = (geometry.index?.count ?? vertices) / 3;
+        const removal = Math.min(vertices - 4, Math.floor(vertices * (1 - targetTriangles / Math.max(1, tris))));
+        const next = modifier.modify(geometry, Math.max(0, removal));
+        simplified?.set(object, next);
+      });
+      this.#lodGeometry.set(variant, simplified);
+    }
+    simplified.forEach((geometry, mesh) => { mesh.geometry = geometry; });
+    this.#activeLod = variant;
   }
 
   dispose() {
@@ -656,7 +766,10 @@ export class RefrayScene {
         (Array.isArray(object.material) ? object.material : [object.material]).forEach((material) => { materials.add(material); });
       }
     });
+    this.#lodOriginalGeometry.forEach(geometry => geometries.add(geometry));
     geometries.forEach((geometry) => { geometry.dispose(); });
+    this.#diagnosticBasicInstances.forEach(material => material.dispose());
+    this.#lodGeometry.forEach(variant => variant.forEach(geometry => geometry.dispose()));
     this.#lens?.dispose();
     this.#pageLens?.dispose();
     this.#capabilities?.dispose();

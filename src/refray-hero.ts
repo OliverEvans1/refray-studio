@@ -37,7 +37,12 @@ function renderLoop(time: number) {
   const elapsed = time - lastFrame;
   if (elapsed < interval - 0.5) return;
   lastFrame = elapsed > interval * 2 ? time : lastFrame + interval;
-  refrayScene.render(time);
+  if (window.__refrayPerfBegin) window.__refrayPerfBegin(time, refrayScene.getPerformanceSnapshot());
+  try {
+    if (!refrayScene.performancePaused) refrayScene.render(time);
+  } finally {
+    window.__refrayPerfEnd?.(time);
+  }
 }
 
 function startRenderLoop() {
@@ -55,6 +60,10 @@ try {
     startPerformanceDiagnostics();
   }
   refrayScene = new RefrayScene(canvas, stage);
+  if (new URLSearchParams(location.search).get('perf') === '1') {
+    window.__refrayPerfRegisterRenderer?.(refrayScene.renderer);
+    window.__refrayPerfApplyVariant = variant => refrayScene?.setPerformanceVariant(variant);
+  }
   const timeline = new ScrollTimeline();
   timeline.measure(chapters);
   const resizeObserver = new ResizeObserver(() => {
@@ -109,6 +118,10 @@ try {
     __refrayInspect?: () => ReturnType<RefrayScene['inspect']>;
     __refraySetProgress?: (p: number | null) => void;
   }).__refrayInspect = () => scene.inspect();
+  if (new URLSearchParams(location.search).get('perf') === '1') {
+    const initialVariant = new URLSearchParams(location.search).get('variant');
+    if (initialVariant && initialVariant !== 'A') await scene.setPerformanceVariant(initialVariant);
+  }
   (window as Window & {
     __refraySetProgress?: (p: number | null) => void;
   }).__refraySetProgress = (p: number | null) => {

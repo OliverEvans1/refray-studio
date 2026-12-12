@@ -236,4 +236,24 @@ export class IntelligenceSequence {
   }
 
   get nodeCount() { return this.#nodes.length; }
+
+  setDiagnosticMaterial(mode: 'baseline' | 'basic' | 'no-transmission' | 'no-dispersion') {
+    this.#nodes.forEach(({ mesh }) => {
+      const material = mesh.material;
+      if (mode === 'basic') {
+        material.transmission = 0;
+        material.roughness = 0.62;
+        material.clearcoat = 0;
+        material.dispersion = 0;
+        material.envMapIntensity = 0;
+      } else {
+        material.transmission = mode === 'no-transmission' ? 0 : 1;
+        material.roughness = 0.012;
+        material.clearcoat = 0.28;
+        material.dispersion = mode === 'no-dispersion' ? 0 : 0.001;
+        material.envMapIntensity = 1.1;
+      }
+      material.needsUpdate = true;
+    });
+  }
 }
