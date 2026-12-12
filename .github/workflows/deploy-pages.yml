@@ -36,6 +36,31 @@ jobs:
         run: npm run build:pages
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
+      - name: Check out the isolated procedural build
+        uses: actions/checkout@v4
+        with:
+          ref: 01812db1393688d0c4d33d6f25b3d1036ae0dbcd
+          path: experiment
+          persist-credentials: false
+      - name: Add Procedural B and verify the original site is unchanged
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+        run: |
+          find dist -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/website.sha256"
+          npm ci --prefix experiment
+          node experiment/comparison/build.mjs original
+          (
+            cd experiment
+            node node_modules/typescript/bin/tsc --noEmit
+            node node_modules/typescript/bin/tsc -p comparison
+            node --test tests/refray-liquid.test.mjs tests/refray-scroll.test.mjs tests/refray-smooth.test.mjs
+            node comparison/build.mjs b
+          )
+          cp -R experiment/dist/procedural/. dist/procedural/
+          test -s dist/procedural/index.html
+          test -s dist/procedural/compare/original/index.html
+          test -s dist/procedural/compare/b/index.html
+          sha256sum --check --quiet "$RUNNER_TEMP/website.sha256"
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:
