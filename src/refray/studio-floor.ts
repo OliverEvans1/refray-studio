@@ -8,6 +8,7 @@ const STUDIO_FILL = new Vector3(-2.45, 3.4, -0.46);
 export class StudioFloor {
   readonly #uniforms = {
     uSphere: { value: new Vector3() },
+    uFloorOrigin: { value: new Vector3() },
     uRadius: { value: 1 },
     uKey: { value: STUDIO_KEY },
     uFill: { value: STUDIO_FILL },
@@ -31,7 +32,7 @@ export class StudioFloor {
       }
     `,
     fragmentShader: `
-      uniform vec3 uSphere, uKey, uFill, uShellAxis;
+      uniform vec3 uSphere, uFloorOrigin, uKey, uFill, uShellAxis;
       uniform float uRadius, uClearance, uVisibility, uGrounded;
       varying vec3 vFloor;
 
@@ -112,19 +113,21 @@ export class StudioFloor {
         irradiance += stripCaustic(uKey, -1.0, vec3(0.94, 0.63, 0.38))
           + stripCaustic(uFill, 1.0, vec3(0.47, 0.65, 0.91));
 
-        // The low camera sees a narrow slice of floor. Centre the light
-        // footprint on the actual contact point, including during the pullback.
+        // The softboxes stay in the studio. Only the occluder and its shadow move.
         if (uGrounded > 0.0) {
           vec2 q = (p - uSphere.xz) / uRadius;
-          float falloff = gaussian((q - vec2(0., 0.16)) / vec2(1.65, 0.86));
+          vec2 studio = (p - uFloorOrigin.xz) / uRadius;
+          float falloff = gaussian((studio - vec2(0., 0.16)) / vec2(1.65, 0.86));
           float occluded = 0.55 * occlusion(uKey, 1.16) + 0.45 * occlusion(uFill, 1.36);
           vec3 surround = mix(vec3(0.081, 0.064, 0.052), vec3(0.041, 0.064, 0.097),
-                              smoothstep(-1.25, 1.05, q.x));
+                              smoothstep(-1.25, 1.05, studio.x));
           vec3 ground = surround * (1.0 - 0.68 * occluded) * falloff;
           ground += 0.54 * focused + 0.24 * (
             stripCaustic(uKey, -1.0, vec3(0.88, 0.56, 0.33)) +
             stripCaustic(uFill, 1.0, vec3(0.45, 0.65, 0.93)));
-          float umbra = gaussian(q / vec2(0.58, 0.38));
+          // Lift softens the contact shadow without shifting the studio ribbon.
+          float lift = uClearance / uRadius * uFloorShot.x;
+          float umbra = gaussian(q / (vec2(0.58, 0.38) + lift * .7)) / (1. + 4. * lift);
           ground *= (1.0 - 0.96 * umbra) * (1.0 - 0.7 * contact);
           irradiance = mix(irradiance, ground, uGrounded);
           pool = mix(pool, falloff, uGrounded);
@@ -145,7 +148,7 @@ export class StudioFloor {
     scene.add(this.mesh);
   }
 
-  update(sphere: Vector3, radius: number, floor: number, progress: number, orientation: Quaternion, width: number, height: number, phase: number) {
+  update(sphere: Vector3, radius: number, floor: number, progress: number, orientation: Quaternion, width: number, height: number, phase: number, studioOrigin: Vector3) {
     const heroShadow = 1 - MathUtils.smoothstep(progress, 0.03, 0.83);
     // Keep the approved Hero shadow's original scroll range. The same stationary
     // floor expands into the wide Pricing view and fades only as the camera hands off.
@@ -162,11 +165,12 @@ export class StudioFloor {
     this.#uniforms.uVisibility.value = visibility;
     this.#uniforms.uGrounded.value = progress > 4 ? 1 : 0;
     this.#uniforms.uSphere.value.copy(sphere);
+    this.#uniforms.uFloorOrigin.value.copy(sphere).lerp(studioOrigin, this.#uniforms.uFloorShot.value.x);
     this.#uniforms.uShellAxis.value.set(0, 0, 1).applyQuaternion(orientation);
     this.#uniforms.uRadius.value = radius;
     this.#uniforms.uClearance.value = Math.max(0, sphere.y - radius - floor);
     this.mesh.position.y = floor;
-    this.mesh.position.x = progress > 4 ? sphere.x : 0;
+    this.mesh.position.x = progress > 4 ? this.#uniforms.uFloorOrigin.value.x : 0;
   }
 
   get opacity() { return this.#uniforms.uVisibility.value; }

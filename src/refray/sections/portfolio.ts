@@ -46,36 +46,45 @@ export function renderPortfolioSection() {
     item.append(button);
     projects.append(item);
   });
-  content.append(projects);
 
   const player = document.createElement('article');
   player.className = 'featured-player';
   player.setAttribute('aria-labelledby', 'featured-project-title');
-  player.append(
-    textElement('p', 'featured-player-kicker', 'Featured project'),
-    textElement('h3', 'featured-player-title', portfolioProjects[0].projectName),
-    textElement('p', 'featured-player-metadata', portfolioProjects[0].showcaseMetadata ?? ''),
-  );
-  player.querySelector('.featured-player-title')?.setAttribute('id', 'featured-project-title');
+  const title = textElement('h3', 'featured-player-title visually-hidden', portfolioProjects[0].projectName);
+  title.id = 'featured-project-title';
+  player.append(title);
 
   const transport = document.createElement('div');
   transport.className = 'player-transport';
-  const play = document.createElement('button');
+  const control = (action: string, label: string, paths: string) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.playerAction = action;
+    button.setAttribute('aria-label', label);
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+    return button;
+  };
+  const mute = control('mute', 'Turn showreel sound on', `
+    <path d="M3 9h4l5-4v14l-5-4H3z"/>
+    <path class="when-off" d="m16 10 5 5m0-5-5 5"/>
+    <path class="when-on" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/>`);
+  const play = control('toggle', 'Play showreel', `
+    <path class="when-off" fill="currentColor" d="M8 5l11 7-11 7z"/>
+    <path class="when-on" stroke-width="3.5" d="M8 6v12m8-12v12"/>`);
   play.className = 'player-play';
-  play.type = 'button';
-  play.dataset.playerAction = 'toggle';
-  play.setAttribute('aria-label', 'Play Krona Moto showreel');
-  play.setAttribute('aria-pressed', 'false');
-  const playGlyph = document.createElement('span');
-  playGlyph.className = 'player-play-glyph';
-  playGlyph.setAttribute('aria-hidden', 'true');
-  play.append(playGlyph);
-  const playText = textElement('span', 'player-play-label', 'Play showreel');
-  const durationBadge = textElement('span', 'player-duration-badge', '0:00');
-  transport.append(play, playText, durationBadge);
+  const fullscreen = control('fullscreen', 'Expand project video',
+    '<path class="expand-icon" d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/><path class="close-icon" d="M5 5l14 14M19 5 5 19"/>');
+  fullscreen.setAttribute('aria-haspopup', 'dialog');
+  transport.append(mute, play, fullscreen);
 
   const timeline = document.createElement('div');
   timeline.className = 'player-timeline';
+  timeline.innerHTML = `
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <path d="M20 76.458 A40 40 0 0 0 80 76.458"/>
+      <path class="player-progress" pathLength="1000" d="M20 76.458 A40 40 0 0 0 80 76.458"/>
+      <circle cx="20" cy="76.458" r="1.25"/>
+    </svg>`;
   const seek = document.createElement('input');
   seek.className = 'player-seek';
   seek.type = 'range';
@@ -84,26 +93,7 @@ export function renderPortfolioSection() {
   seek.value = '0';
   seek.disabled = true;
   seek.setAttribute('aria-label', 'Showreel playback position');
-  const currentTime = textElement('time', 'player-current-time', '0:00');
-  const totalTime = textElement('time', 'player-total-time', '0:00');
-  timeline.append(seek, currentTime, totalTime);
-
-  const secondary = document.createElement('div');
-  secondary.className = 'player-secondary-controls';
-  const mute = document.createElement('button');
-  mute.type = 'button';
-  mute.className = 'player-text-control';
-  mute.dataset.playerAction = 'mute';
-  mute.textContent = 'Sound off';
-  mute.setAttribute('aria-label', 'Turn showreel sound on');
-  mute.setAttribute('aria-pressed', 'false');
-  const fullscreen = document.createElement('button');
-  fullscreen.type = 'button';
-  fullscreen.className = 'player-text-control player-fullscreen';
-  fullscreen.dataset.playerAction = 'fullscreen';
-  fullscreen.textContent = 'Fullscreen';
-  fullscreen.setAttribute('aria-label', 'Open featured showreel fullscreen');
-  secondary.append(mute, fullscreen);
+  timeline.append(seek);
 
   const status = textElement('p', 'player-status visually-hidden', 'Showreel paused.');
   status.setAttribute('aria-live', 'polite');
@@ -115,10 +105,10 @@ export function renderPortfolioSection() {
   video.muted = true;
   video.loop = true;
   video.playsInline = true;
-  video.setAttribute('aria-label', 'Temporary generated project preview video');
+  video.setAttribute('aria-label', 'Project video player');
   video.setAttribute('webkit-playsinline', '');
-  player.append(transport, timeline, secondary, status, video);
-  content.append(player);
+  player.append(transport, timeline, status, video);
+  content.append(player, projects);
 
   return section;
 }

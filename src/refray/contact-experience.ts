@@ -14,6 +14,7 @@ export class ContactExperience {
   readonly #whatsapp: HTMLElement;
   readonly #bottom: HTMLElement;
   readonly #contentPlaceholder: Comment;
+  readonly #mobile = matchMedia('(max-width:700px)');
   #active = false;
 
   constructor(section: HTMLElement) {
@@ -47,6 +48,12 @@ export class ContactExperience {
     }
     if (!active) return;
 
+    // Let page gestures finish the camera move before the form can scroll.
+    const arriving = this.#mobile.matches && progress < 6.99;
+    if (this.#overlay.inert !== arriving) {
+      this.#overlay.inert = arriving;
+      if (arriving) this.#overlay.scrollTop = 0;
+    }
     this.#form.inert = !reducedMotion && progress < 6.95;
     this.#whatsapp.inert = !reducedMotion && progress < 6.97;
     const reveal = (start: number, end: number) => reducedMotion ? 1 : smooth(progress, start, end);

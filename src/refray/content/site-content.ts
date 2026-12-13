@@ -96,12 +96,9 @@ export const processSteps: ProcessStep[] = [
 /** Only verified project names, local preview art, and recorded links are published here. */
 export const portfolioProjects: PortfolioProject[] = [
   {
-    projectName: 'Krona Moto',
-    industry: 'Motorcycles',
-    projectType: '3D motorcycle showroom',
-    showcaseMetadata: 'Motorcycles / 3D Showroom / Brand',
-    projectPreview: `${import.meta.env.BASE_URL}refray/projects/krona.png`,
-    demoVideo: `${import.meta.env.BASE_URL}refray/demo/krona-demo.webm`,
+    projectName: 'Showreel',
+    projectPreview: `${import.meta.env.BASE_URL}refray/projects/portfolio-test.jpg`,
+    demoVideo: `${import.meta.env.BASE_URL}refray/demo/portfolio-test.mp4`,
   },
   {
     projectName: 'Fernhollow',

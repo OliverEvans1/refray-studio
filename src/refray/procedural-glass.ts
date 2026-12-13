@@ -1,6 +1,18 @@
 import { Euler, Matrix3, Matrix4, ShaderMaterial, type Scene, type Vector4 } from 'three';
 import { liquidVertex, liquidNormal, prismFunctions } from './liquid-glass.ts';
-import { interiorUniforms, interiorComposite, type GlassInterior } from './glass-interior.ts';
+import { interiorUniforms, interiorComposite, screenSurface, type GlassInterior } from './glass-interior.ts';
+
+const screenVertex = `
+uniform vec4 uScreen;
+uniform vec2 uViewport;
+varying vec3 vCenter;
+varying vec2 vRayScale;
+void main() {
+  vCenter = modelViewMatrix[3].xyz;
+  vRayScale = 1. / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+  vec2 uvScreen = uScreen.xy + position.xy * (uScreen.zw + 1. / uViewport);
+  gl_Position = vec4(uvScreen * 2. - 1., 0., 1.);
+}`;
 
 const meshVertex = liquidVertex + `
 varying vec3 vNormal, vPosition;
@@ -39,7 +51,7 @@ uniform vec4 uSurface;
 #ifdef SMALL_DROP
   uniform vec4 uWave;
 #endif
-#ifndef FUSION
+#if !defined(FUSION) && !defined(REEL_SCREEN)
   varying vec3 vNormal, vPosition;
 #endif
 ${prismFunctions}
@@ -79,6 +91,8 @@ void main() {
     vec3 N=unionNormal(pointVS), V=normalize(-pointVS);
     float incidence=abs(dot(N,V));
     float silhouette=smoothstep(.0,max(.045,.93*fwidth(incidence)),incidence);
+  #elif defined(REEL_SCREEN)
+    ${screenSurface}
   #else
     vec3 N=normalize(vNormal), V=normalize(-vPosition);
   #endif
@@ -99,7 +113,7 @@ void main() {
   #endif
 }`;
 
-type Shape = {kind:'body'} | {kind:'drop'; wave:Vector4}
+type Shape = {kind:'body' | 'screen'} | {kind:'drop'; wave:Vector4}
   | {kind:'fusion'; field:string; vertex:string; uniforms:ShaderMaterial['uniforms']};
 
 export class GlassStudio {
@@ -127,14 +141,14 @@ export class GlassStudio {
       studioMap:{value:map},studioRotation:{value:new Matrix3()},gain:{value:1},
       worldRadius:{value:1},dispersion:shape.kind==='drop'?{value:.001}:this.dispersion,
       uSurface:{value:this.surface},uOpticalCursor:{value:this.cursor},
-      ...(shape.kind==='body'?this.interior.uniforms:shape.kind==='drop'?{uWave:{value:shape.wave}}:shape.uniforms),
+      ...(shape.kind==='fusion'?shape.uniforms:shape.kind==='drop'?{uWave:{value:shape.wave}}:this.interior.uniforms),
     };
     const shader = new ShaderMaterial({
       uniforms,
       defines: { ENVMAP_TYPE_CUBE_UV: 1, CUBEUV_MAX_MIP: Math.log2(height/4).toFixed(1),
         CUBEUV_TEXEL_WIDTH: 1/width, CUBEUV_TEXEL_HEIGHT: 1/height,
-        ...(shape.kind==='fusion'?{FUSION:1}:shape.kind==='drop'?{SMALL_DROP:1}:{}) },
-      vertexShader: shape.kind==='body'?meshVertex:shape.kind==='drop'?dropVertex:shape.vertex,
+        ...(shape.kind==='fusion'?{FUSION:1}:shape.kind==='drop'?{SMALL_DROP:1}:shape.kind==='screen'?{REEL_SCREEN:1}:{}) },
+      vertexShader: shape.kind==='fusion'?shape.vertex:shape.kind==='drop'?dropVertex:shape.kind==='screen'?screenVertex:meshVertex,
       fragmentShader: (shape.kind==='fusion'?shape.field:'')+optics,
     });
     shader.onBeforeRender = (_, __, camera, ___, object) => {

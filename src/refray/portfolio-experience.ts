@@ -1,3 +1,5 @@
+import { ReelScreen } from './reel-screen';
+import type { LensBounds } from './hero-lens';
 import { requiredElement } from './required-element';
 import { LinearFilter, Texture, VideoTexture } from 'three';
 import { portfolioProjects, type PortfolioProject } from './content/site-content';
@@ -21,15 +23,13 @@ export class PortfolioExperience {
   readonly #videoTexture: VideoTexture;
   readonly #posters: Texture[];
   readonly #title: HTMLElement;
-  readonly #metadata: HTMLElement;
+  readonly #player: HTMLElement;
+  readonly #thumb: SVGCircleElement;
   readonly #play: HTMLButtonElement;
-  readonly #playLabel: HTMLElement;
-  readonly #durationBadge: HTMLElement;
   readonly #seek: HTMLInputElement;
-  readonly #currentTime: HTMLTimeElement;
-  readonly #totalTime: HTMLTimeElement;
   readonly #mute: HTMLButtonElement;
   readonly #fullscreen: HTMLButtonElement;
+  readonly screen: ReelScreen;
   readonly #status: HTMLElement;
   readonly #events = new AbortController();
   #selectedIndex = 0;
@@ -48,15 +48,15 @@ export class PortfolioExperience {
     this.#buttons = [...section.querySelectorAll<HTMLButtonElement>('[data-project-index]')];
     this.#video = requiredElement<HTMLVideoElement>(section, '[data-portfolio-video]');
     this.#title = requiredElement(section, '.featured-player-title');
-    this.#metadata = requiredElement(section, '.featured-player-metadata');
+    this.#player = requiredElement(section, '.featured-player');
+    const thumb = section.querySelector<SVGCircleElement>('.player-timeline circle');
+    if (!thumb) throw new Error('Missing showreel timeline thumb');
+    this.#thumb = thumb;
     this.#play = requiredElement<HTMLButtonElement>(section, '[data-player-action="toggle"]');
-    this.#playLabel = requiredElement(section, '.player-play-label');
-    this.#durationBadge = requiredElement(section, '.player-duration-badge');
     this.#seek = requiredElement<HTMLInputElement>(section, '.player-seek');
-    this.#currentTime = requiredElement<HTMLTimeElement>(section, '.player-current-time');
-    this.#totalTime = requiredElement<HTMLTimeElement>(section, '.player-total-time');
     this.#mute = requiredElement<HTMLButtonElement>(section, '[data-player-action="mute"]');
     this.#fullscreen = requiredElement<HTMLButtonElement>(section, '[data-player-action="fullscreen"]');
+    this.screen = new ReelScreen(section, this.#fullscreen, requiredElement(section, '.player-timeline'), this.#play);
     this.#status = requiredElement(section, '[data-player-status]');
 
     this.#video.crossOrigin = 'anonymous';
@@ -94,14 +94,17 @@ export class PortfolioExperience {
     this.#footerPlaceholder.before(this.#footer);
 
     this.#buttons.forEach((button, index) => {
-      button.addEventListener('pointerenter', () => this.#select(index), { signal: this.#events.signal });
-      button.addEventListener('focus', () => this.#select(index), { signal: this.#events.signal });
       button.addEventListener('click', () => this.#select(index), { signal: this.#events.signal });
       button.addEventListener('keydown', (event) => this.#onProjectKeydown(event, index), { signal: this.#events.signal });
     });
     this.#play.addEventListener('click', () => void this.#togglePlayback(), { signal: this.#events.signal });
     this.#mute.addEventListener('click', () => this.#toggleMute(), { signal: this.#events.signal });
-    this.#fullscreen.addEventListener('click', () => void this.#openFullscreen(), { signal: this.#events.signal });
+    this.#fullscreen.addEventListener('click', () => {
+      if (!this.#interactive) return;
+      this.#cancelScheduledSource();
+      this.#loadSelectedSource();
+      this.screen.toggle();
+    }, { signal: this.#events.signal });
     this.#seek.addEventListener('input', () => this.#seekToInput(), { signal: this.#events.signal });
     this.#video.addEventListener('loadedmetadata', () => this.#onMetadata(), { signal: this.#events.signal });
     this.#video.addEventListener('loadeddata', () => this.#setStatus(`${this.#activeProject().projectName} showreel ready.`), { signal: this.#events.signal });
@@ -112,9 +115,6 @@ export class PortfolioExperience {
     this.#video.addEventListener('ended', () => this.#updatePlaybackControls(), { signal: this.#events.signal });
     this.#video.addEventListener('error', () => {
       if (this.#video.error) this.#setStatus('This temporary showreel could not be loaded. Choose another project or try again.');
-    }, { signal: this.#events.signal });
-    this.#video.addEventListener('fullscreenchange', () => {
-      this.#video.controls = document.fullscreenElement === this.#video;
     }, { signal: this.#events.signal });
     this.#renderProject(0);
     this.#updatePlaybackControls();
@@ -138,9 +138,7 @@ export class PortfolioExperience {
   #renderProject(index: number) {
     const project = portfolioProjects[index];
     this.#title.textContent = project.projectName;
-    this.#metadata.textContent = project.showcaseMetadata ?? project.projectType ?? '';
-    this.#title.id = 'featured-project-title';
-    this.#play.setAttribute('aria-label', `Play ${project.projectName} showreel`);
+    this.#play.setAttribute('aria-label', `Play ${project.projectName}`);
     this.#video.poster = project.projectPreview;
     this.#buttons.forEach((button, current) => {
       const selected = current === index;
@@ -148,11 +146,7 @@ export class PortfolioExperience {
       if (selected) button.dataset.active = 'true';
       else delete button.dataset.active;
     });
-    this.#durationBadge.textContent = '0:00';
-    this.#currentTime.textContent = '0:00';
-    this.#totalTime.textContent = '0:00';
-    this.#seek.value = '0';
-    this.#seek.style.setProperty('--playback-progress', '0%');
+    this.#paintTimeline(0, 0);
     this.#seek.disabled = true;
   }
 
@@ -214,31 +208,34 @@ export class PortfolioExperience {
 
   #onMetadata() {
     if (!Number.isFinite(this.#video.duration)) return;
-    const duration = this.#formatTime(this.#video.duration);
-    this.#durationBadge.textContent = duration;
-    this.#totalTime.textContent = duration;
     this.#seek.disabled = !this.#interactive;
     this.#updateTimeline();
   }
 
   #updateTimeline() {
-    const duration = this.#video.duration;
-    const current = this.#video.currentTime;
-    this.#currentTime.textContent = this.#formatTime(current);
-    if (Number.isFinite(duration) && duration > 0) {
-      const progress = current / duration;
-      this.#seek.value = String(Math.round(progress * 1000));
-      this.#seek.style.setProperty('--playback-progress', `${Math.round(progress * 100)}%`);
+    if (this.#source === this.#activeProject().demoVideo && Number.isFinite(this.#video.duration)) {
+      this.#paintTimeline(this.#video.currentTime, this.#video.duration);
     }
+  }
+
+  #paintTimeline(current: number, duration: number) {
+    const progress = duration > 0 ? clamp01(current / duration) : 0;
+    this.#seek.value = String(Math.round(progress * 1000));
+    this.#seek.setAttribute('aria-valuetext', `${this.#formatTime(current)} of ${this.#formatTime(duration)}`);
+    // Match the native range's horizontal position to the lower arc (r=40, x=20..80).
+    const x = (progress - 0.5) * 60;
+    const halfAngle = Math.asin(30 / 40);
+    const fraction = (Math.asin(x / 40) / halfAngle + 1) / 2;
+    this.#thumb.setAttribute('cx', String(50 + x));
+    this.#thumb.setAttribute('cy', String(50 + Math.sqrt(40 * 40 - x * x)));
+    this.#seek.style.setProperty('--position', `${progress * 100}%`);
+    this.#player.style.setProperty('--played', String(Math.round(1000 * fraction)));
   }
 
   #updatePlaybackControls() {
     const playing = !this.#video.paused && !this.#video.ended;
     this.#play.setAttribute('aria-pressed', String(playing));
-    this.#play.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} ${this.#activeProject().projectName} showreel`);
-    this.#playLabel.textContent = playing ? 'Pause showreel' : 'Play showreel';
-    this.#play.dataset.playing = String(playing);
-    this.#mute.textContent = this.#video.muted ? 'Sound off' : 'Sound on';
+    this.#play.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} ${this.#activeProject().projectName}`);
     this.#mute.setAttribute('aria-pressed', String(!this.#video.muted));
     this.#mute.setAttribute('aria-label', this.#video.muted ? 'Turn showreel sound on' : 'Mute showreel');
   }
@@ -275,27 +272,13 @@ export class PortfolioExperience {
     this.#setStatus(this.#video.muted ? 'Showreel muted.' : 'Showreel sound on.');
   }
 
-  async #openFullscreen() {
-    if (!this.#interactive) return;
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else {
-        this.#video.controls = true;
-        await this.#video.requestFullscreen();
-      }
-    } catch {
-      this.#video.controls = false;
-      this.#setStatus('Fullscreen is not available in this browser.');
-    }
-  }
-
   #seekToInput() {
     if (!this.#interactive || !Number.isFinite(this.#video.duration)) return;
     this.#video.currentTime = Number(this.#seek.value) / 1000 * this.#video.duration;
     this.#updateTimeline();
   }
 
-  update(progress: number) {
+  update(progress: number, bounds: LensBounds) {
     if (this.#disposed) return;
     const overlayActive = progress >= 3.42 && progress < 4.32;
     if (overlayActive !== this.#overlayActive) {
@@ -312,6 +295,12 @@ export class PortfolioExperience {
       }
     }
 
+    if (overlayActive && progress >= 3.8 && progress <= 4.22) {
+      const diameter = Math.round(Math.min(bounds.rx, bounds.ry) * 2);
+      this.#player.style.width = `${diameter}px`;
+      this.#player.style.left = `${Math.round(bounds.x)}px`;
+      this.#player.style.top = `${Math.round(bounds.y)}px`;
+    }
     const headingReveal = reveal(3.57, 3.86, progress) * (1 - reveal(4.01, 4.19, progress));
     const leadReveal = reveal(3.63, 3.9, progress) * (1 - reveal(4.01, 4.19, progress));
     const cardsReveal = reveal(3.68, 4, progress) * (1 - reveal(4.01, 4.17, progress));
@@ -325,7 +314,7 @@ export class PortfolioExperience {
     this.#section.style.setProperty('--portfolio-cards-reveal', String(cardsReveal));
     this.#section.style.setProperty('--portfolio-player-reveal', String(playerReveal));
 
-    this.#interactive = progress >= 3.99 && progress < 4.12;
+    this.#interactive = progress >= 3.9 && progress < 4.12;
     this.#buttons.forEach((button, index) => {
       button.disabled = !this.#interactive;
       button.setAttribute('aria-disabled', String(!this.#interactive));
@@ -334,7 +323,7 @@ export class PortfolioExperience {
     this.#play.disabled = !this.#interactive;
     this.#mute.disabled = !this.#interactive;
     this.#fullscreen.disabled = !this.#interactive;
-    this.#seek.disabled = !this.#interactive || this.#video.readyState < HTMLMediaElement.HAVE_METADATA;
+    this.#seek.disabled = !this.#interactive || this.#source !== this.#activeProject().demoVideo || this.#video.readyState < HTMLMediaElement.HAVE_METADATA;
 
     const mediaActive = progress >= 3.78 && progress < 4.24;
     if (mediaActive && !this.#mediaActive) this.#scheduleSelectedSource(350);
@@ -358,6 +347,7 @@ export class PortfolioExperience {
   dispose() {
     this.#disposed = true;
     this.#events.abort();
+    this.screen.dispose();
     this.#cancelScheduledSource();
     this.#playAttempt++;
     this.#video.pause();

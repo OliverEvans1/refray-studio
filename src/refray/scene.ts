@@ -3,7 +3,7 @@ import { SurfacePointer, surfacePose } from './liquid-glass';
 import { assetURL } from './asset-url';
 import { requiredElement } from './required-element';
 import {
-  AgXToneMapping, Group, MathUtils, Mesh, PerspectiveCamera, SphereGeometry,
+  AgXToneMapping, Group, MathUtils, Mesh, PerspectiveCamera, PlaneGeometry, SphereGeometry,
   PMREMGenerator, Scene, SRGBColorSpace, Vector2, Vector3, Vector4, WebGLRenderer,
 } from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
@@ -71,6 +71,7 @@ export class RefrayScene {
   readonly stage: HTMLElement;
   #sphere?: Group;
   #body?: Mesh;
+  #reelPanel?: Mesh;
   #environment?: ReturnType<PMREMGenerator['fromEquirectangular']>;
   #ready = false;
   #active = 0;
@@ -101,8 +102,11 @@ export class RefrayScene {
   readonly #surfacePointer = new SurfacePointer();
   readonly #lateDirection = new Vector3(0, 0, 1);
   #latePressure = 0;
-  #pricingImpulse = 0;
-  #impulseAge = 0;
+  #pricingVelocity = 0;
+  #pricingOffset = 0;
+  #pricingLift = 0;
+  #liftVelocity = 0;
+  #touchPulse = 0;
   readonly #opticalCursor = new Vector4(0, 0, 1, 0);
   readonly #surface = new Vector4();
   readonly #heroPointerDirection = new Vector3(0, 0, 1);
@@ -145,6 +149,11 @@ export class RefrayScene {
     this.#sphere = new Group();
     this.#sphere.name = MODEL_FILE;
     this.#sphere.add(this.#body);
+    this.#reelPanel = new Mesh(new PlaneGeometry(2, 2), this.#studio.material({kind:'screen'}));
+    this.#reelPanel.scale.setScalar(SPHERE_RADIUS);
+    this.#reelPanel.frustumCulled = false;
+    this.#reelPanel.visible = false;
+    this.#sphere.add(this.#reelPanel);
     this.scene.add(this.#sphere);
     this.#intelligence = new IntelligenceSequence(this.scene, this.#studio);
     this.#capabilities = new CapabilitiesExperience(
@@ -192,7 +201,7 @@ export class RefrayScene {
       { pos: [phone ? 0.13 : compact ? 0.61 : 0.77 * Math.min(aspect, 1.95), phone ? 0.06 : compact ? 0.05 : -0.04, 0],
         scale: phone ? 0.59 : compact ? 0.56 : Math.min(1.08, aspect * 0.65), rot: [0, 0.22, 0], camZ: compact ? 9.2 : 5.3 },
       { pos: [phone ? 1.35 : compact ? 0.89 : 1.28, phone ? 2.62 : compact ? 1.21 : 1.18, 0], scale: phone ? 0.56 : compact ? 0.9 : 1.05, rot: [0, 0.22, -0.05], camZ: phone ? 6.7 : compact ? 4.45 : 3.15 },
-      { pos: [compact ? 0 : 1.34, phone ? -2.0 : compact ? 0.55 : 0.13, 0], scale: compact ? 0.96 : 0.98, rot: [0, 0.22, 0], camZ: compact ? 9.2 : 5.3 },
+      { pos: [compact ? 0 : 1.34, phone ? 0.34 : compact ? 0.55 : 0.13, 0], scale: compact ? 0.96 : 0.98, rot: [0, 0.22, 0], camZ: compact ? 9.2 : 5.3 },
       { pos: [compact ? 0 : 1.34, phone ? -2.0 : compact ? 0.55 : -0.22, 0], scale: compact ? 0.96 : 0.98, rot: [0, 0.22, 0], camZ: compact ? 9.2 : 5.3 },
       { pos: [compact ? 0 : 0.88, compact ? 0.5 : -0.04, 0], scale: compact ? 0.84 : 0.96, rot: [0, 0.22, 0], camZ: compact ? 9.2 : 5.3 },
       { pos: [compact ? 0 : 0.94, compact ? -0.3 : -0.32, 0], scale: compact ? 0.68 : 0.76, rot: [0, 0.22, 0], camZ: compact ? 9.2 : 5.8 },
@@ -249,12 +258,18 @@ export class RefrayScene {
 
   pointerDown(clientX: number, clientY: number) {
     this.pointerMove(clientX, clientY);
-    if (!this.#sphere || this.#reducedMotion.matches || Math.abs(this.#currentProgress - 6) > .3) return;
-    const lens = this.#projectSphere(this.#sphere.position, SPHERE_RADIUS * this.#sphere.scale.x);
+    if (!this.#sphere || !this.#body || this.#reducedMotion.matches || Math.abs(this.#currentProgress - 6) > .3) return;
+    const radius = SPHERE_RADIUS * this.#sphere.scale.x;
+    const lens = this.#projectSphere(this.#sphere.position, radius);
     const x = (clientX - lens.x) / lens.rx;
     if (Math.hypot(x, (clientY - lens.y) / lens.ry) > 1.03) return;
-    this.#pricingImpulse = x > 0 ? -1 : 1;
-    this.#impulseAge = 0;
+    // A quick tap can end before the next render. Capture its point on the glass now.
+    const hit = this.#surfacePointer.project(this.#pointerClient, this.#width, this.#height,
+      this.camera, this.#body, this.#sphere.position, radius);
+    if (hit) this.#lateDirection.copy(hit);
+    this.#touchPulse = 1;
+    this.#liftVelocity = Math.min(3.8, this.#liftVelocity + 3.6 * Math.max(0, 1 - this.#pricingLift / .32));
+    this.#pricingVelocity = clamp(this.#pricingVelocity + (x > 0 ? -2.1 : 2.1), -2.5, 2.5);
   }
 
   pointerLeave() {
@@ -282,7 +297,9 @@ export class RefrayScene {
     const dt = this.#lastFrame ? Math.min((time - this.#lastFrame) / 1000, 0.12) : 1 / 60;
     this.#lastFrame = time;
     const reduced = this.#reducedMotion.matches;
-    const distance = this.#targetProgress - this.#currentProgress;
+    // Rotation or a browser toolbar resize can change the document's section offsets.
+    const target = this.#portfolio?.screen.active ? 4 : this.#targetProgress;
+    const distance = target - this.#currentProgress;
     // Discrete wheel input can deliver an entire viewport in one event.
     // Limit acceleration after a late frame and converge at every scroll stop.
     const pullback = MathUtils.smoothstep(this.#currentProgress, 4.93, 5.19)
@@ -291,7 +308,7 @@ export class RefrayScene {
     const maxStep = Math.min(.42, .10 + Math.max(0, Math.abs(distance) - 1) * .05);
     const step = clamp(distance * (1 - Math.exp(-dt / settleTime)), -maxStep, maxStep);
     this.#currentProgress = reduced || Math.abs(distance) < 0.001
-      ? this.#targetProgress
+      ? target
       : this.#currentProgress + step;
     if (reduced) {
       this.#pointerCurrent.set(0, 0);
@@ -316,12 +333,11 @@ export class RefrayScene {
     const position = this.#position.lerpVectors(from.pos, to.pos, localProgress);
     const aspect = this.#width / this.#height;
     const portfolioPose = MathUtils.smoothstep(progress, 3.32, 4) * (1 - MathUtils.smoothstep(progress, 4.1, 4.5));
-    const portfolioScale = this.#width <= 700 ? Math.min(0.81, aspect * 1.78)
+    // Mobile work index occupies the lower 35%. Keep the lens above it at ~44% height.
+    const portfolioScale = this.#width <= 700 ? Math.min(0.88, aspect * 1.83)
       : this.#width < 900 ? Math.min(1, aspect) : Math.min(1, aspect / 1.76);
     if (this.#width > 700) {
       position.x += portfolioPose * (aspect * (this.#width < 900 ? 1.42 : 0.78) - this.#placements[4].pos.x);
-    } else {
-      position.y += portfolioPose * 0.39;
     }
     const scale = MathUtils.lerp(from.scale, to.scale, localProgress)
       * MathUtils.lerp(1, portfolioScale, portfolioPose);
@@ -411,12 +427,24 @@ export class RefrayScene {
     const damping = lateMotion ? 0.23 : OPTICS.dampingSeconds;
     const pointerSmoothing = 1 - Math.exp(-dt / (pointerInside ? damping : OPTICS.releaseSeconds));
 
+    let liftTarget = 0;
     if (pointerInside) {
       const bounds = this.#projectSphere(position, SPHERE_RADIUS * scale);
       const dx = this.#pointerClient.x - bounds.x;
       const dy = this.#pointerClient.y - bounds.y;
       const outsideDistance = Math.hypot(dx, dy) - bounds.ry;
       this.#focusTarget = 1 - MathUtils.smoothstep(outsideDistance, -12, OPTICS.focusRadius);
+      if (pricing > 0) {
+        // Use the resting lens as the reference so rolling cannot feed back
+        // into the pointer response. Release gently at the silhouette.
+        const x = dx / bounds.rx;
+        const y = dy / bounds.ry;
+        const weight = 1 - smooth(Math.hypot(x, y), .78, 1.08);
+        liftTarget = weight * Math.max(0, .085 - .15 * y);
+        this.#pointerTarget.x = MathUtils.lerp(this.#pointerTarget.x, x * weight * OPTICS.pointerX, pricing);
+        this.#pointerTarget.y = MathUtils.lerp(this.#pointerTarget.y, y * weight * OPTICS.pointerY, pricing);
+        this.#focusTarget = MathUtils.lerp(this.#focusTarget, weight, pricing);
+      }
     } else {
       this.#focusTarget = 0;
     }
@@ -432,10 +460,30 @@ export class RefrayScene {
     if (!reduced) this.#turnTime += dt * (heroInteraction + lateMotion);
     const bodyFlow = this.#surface.y;
     const turn = reduced ? 0 : heroInteraction + lateMotion;
-    this.#impulseAge += dt;
-    const nudge = this.#pricingImpulse * Math.sin(this.#impulseAge * 7.5) * Math.exp(-this.#impulseAge * 2.8);
-    const drift = reduced ? 0 : pricing * (0.079 * Math.sin(time * 0.00073)
-      + this.#lateDirection.x * this.#latePressure * 0.16 + nudge * .28);
+    // Damped roll. A second tap changes velocity without snapping the ball back.
+    if (pricing > 0 && !reduced) {
+      const decay = Math.exp(-2.8 * dt);
+      const c = Math.cos(7.5 * dt);
+      const s = Math.sin(7.5 * dt);
+      const offset = this.#pricingOffset;
+      const amplitude = (this.#pricingVelocity + 2.8 * offset) / 7.5;
+      this.#pricingOffset = decay * (offset * c + amplitude * s);
+      this.#pricingVelocity = decay * 7.5 * (amplitude * c - offset * s) - 2.8 * this.#pricingOffset;
+
+      // Critical damping keeps the landing above the floor even after repeated taps.
+      const rate = 9;
+      const settle = Math.exp(-rate * dt);
+      const gap = this.#pricingLift - liftTarget;
+      const speed = this.#liftVelocity + rate * gap;
+      this.#pricingLift = Math.max(0, liftTarget + (gap + speed * dt) * settle);
+      this.#liftVelocity = (this.#liftVelocity - rate * speed * dt) * settle;
+      position.y += pricing * this.#pricingLift;
+    } else {
+      this.#pricingOffset = this.#pricingVelocity = 0;
+      this.#pricingLift = this.#liftVelocity = this.#touchPulse = 0;
+    }
+    const drift = reduced ? 0 : pricing * (0.085 * Math.sin(time * 0.00073)
+      - 0.26 * this.#pointerCurrent.x / OPTICS.pointerX + this.#pricingOffset);
     const roll = 0.087 * bodyFlow * Math.sin(this.#surface.x) - drift / (scale * SPHERE_RADIUS);
     const yaw = turn * (0.12 * Math.sin(this.#turnTime * 0.82) + 0.24 * this.#pointerCurrent.x / OPTICS.pointerX);
     const pitch = turn * (0.055 * Math.sin(this.#turnTime * 0.64) + 0.12 * this.#pointerCurrent.y / OPTICS.pointerY);
@@ -445,12 +493,10 @@ export class RefrayScene {
       MathUtils.lerp(from.rot[2], to.rot[2], localProgress) + roll,
     );
     this.scene.environmentRotation.set(pitch * (0.18 + lateMotion * 0.58), yaw * (0.22 + lateMotion * 0.52) + roll * 1.65, -roll * 0.86);
-    // Pricing is a wide shot. Move the contact point and the floor lighting
-    // together by a fraction of a radius, leaving the cards clear.
     position.x += drift;
     // Keep the growth sphere tangent to the floor. In the final close-up
     // the camera has left the floor and the glass can drift on both axes.
-    position.x += lateMotion * (0.038 * Math.sin(time * 0.00073)
+    position.x += (reduced ? 0 : grounded + contact) * (0.038 * Math.sin(time * 0.00073)
       + this.#pointerCurrent.x / OPTICS.pointerX * (0.07 + this.#focus * 0.051));
     if (!reduced) position.y += contact * (0.033 * Math.cos(time * 0.00086)
       - this.#pointerCurrent.y / OPTICS.pointerY * 0.077);
@@ -492,26 +538,35 @@ export class RefrayScene {
     } else {
       this.#heroPointerPressure = 0;
     }
-    const media = this.#portfolio?.update(progress);
+    const bounds = this.#projectSphere(position, radius);
+    const media = this.#portfolio?.update(progress, bounds);
     this.#growthSupport?.update(progress);
     this.#pricing?.update(progress, reduced);
     this.#contact?.update(progress, reduced);
     this.#studio.dispersion.value = 0.0015 + this.#focus * OPTICS.focusDispersion;
     this.scene.environmentIntensity = 1.05 + (reduced ? 0 : Math.sin(time * 0.00012) * 0.018) + this.#focus * 0.045;
-    const bounds = this.#projectSphere(position, radius);
-    this.#latePressure += ((hit && lateMotion ? 1 : 0) - this.#latePressure)
-      * (1 - Math.exp(-dt / (hit ? 0.19 : 0.51)));
+    const pressure = Math.max(hit && lateMotion ? 1 : 0, this.#touchPulse);
+    const response = this.#touchPulse > .1 ? .055 : hit ? .19 : .51;
+    this.#latePressure += (pressure - this.#latePressure) * (1 - Math.exp(-dt / response));
     if (lateMotion > 0) {
       const direction = this.#lateDirection;
       if (hit) direction.lerp(hit, 1 - Math.exp(-dt / 0.16)).normalize();
-      this.#opticalCursor.set(direction.x, direction.y, direction.z, this.#latePressure * lateMotion);
+      const indentation = 1 + pricing * (.55 + 1.15 * this.#touchPulse);
+      this.#opticalCursor.set(direction.x, direction.y, direction.z, this.#latePressure * lateMotion * indentation);
     }
+    this.#touchPulse *= Math.exp(-dt / .32);
     if (reduced) this.#opticalCursor.w = 0;
     this.#lens?.update(bounds, this.#focus, this.#width, this.#height, this.#intelligence?.heroOpacity ?? 1);
     const contactOpticsGain = MathUtils.lerp(1, this.#width <= 700 ? 0.03 : 0.35, MathUtils.smoothstep(progress, 6, 6.7));
     this.#pageLens?.update(bounds, this.#focus, this.#height, contactOpticsGain);
-    this.#floor.update(position, radius, floor, progress, this.#sphere.quaternion, this.#width, this.#height, this.#surface.x);
-    this.#interior.update(this.renderer, bounds, this.#width, this.#height, media);
+    this.#floor.update(position, radius, floor, progress, this.#sphere.quaternion, this.#width, this.#height, this.#surface.x, growth.pos);
+    const screen = this.#portfolio?.screen;
+    const frame = screen?.update(time, reduced, bounds, media?.aspect ?? 16 / 9, this.#width, this.#height);
+    if (this.#reelPanel) {
+      this.#reelPanel.visible = !!frame && !!media;
+      this.#body.visible = !this.#reelPanel.visible;
+    }
+    this.#interior.update(this.renderer, bounds, this.#width, this.#height, media, frame);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
     if (this.#lens?.mesh.visible) this.renderer.render(this.#typeScene, this.camera);

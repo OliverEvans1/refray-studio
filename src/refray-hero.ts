@@ -88,8 +88,17 @@ try {
   };
   window.addEventListener('scroll', syncScroll, { passive: true });
   window.addEventListener('resize', syncScroll, { passive: true });
-  window.addEventListener('pointermove', (event) => refrayScene?.pointerMove(event.clientX, event.clientY), { passive: true });
-  window.addEventListener('pointerdown', (event) => refrayScene?.pointerDown(event.clientX, event.clientY), { passive: true });
+  const scenePointer = (event: PointerEvent) => {
+    // On small screens the pricing cards cover the bottom of the sphere.
+    if (event.target instanceof Element && event.target.closest('.pricing-card')) {
+      refrayScene?.pointerLeave();
+      return;
+    }
+    if (event.type === 'pointerdown') refrayScene?.pointerDown(event.clientX, event.clientY);
+    else refrayScene?.pointerMove(event.clientX, event.clientY);
+  };
+  window.addEventListener('pointermove', scenePointer, { passive: true });
+  window.addEventListener('pointerdown', scenePointer, { passive: true });
   const releaseTouch = (event: PointerEvent) => {
     if (event.pointerType !== 'mouse') refrayScene?.pointerLeave();
   };

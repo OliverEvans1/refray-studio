@@ -23,12 +23,13 @@ export const floorLight = `
     float aspect = uFloorShot.w;
     float arc = sin(3.141593 * wide);
     vec2 q = (pos - uSphere.xz) / uRadius;
-    // The footprint opens out as the lens pulls away. The source stays
-    // registered to the lower pole as the glass moves horizontally.
+    // The long ribbon is projected in studio space. Keep the short cross
+    // reflection, occlusion and glints in the moving sphere's contact frame.
+    vec2 studio = (pos - uFloorOrigin.xz) / uRadius;
     float spread = mix(.21, 1., wide);
-    float z = q.y / spread;
-    float drift = 0.13 * sin(phase + z * .68) + uShellAxis.x * .27;
-    float x = q.x / (spread * aspect);
+    float z = studio.y / spread;
+    float drift = mix(0.13 * sin(phase + z * .68) + uShellAxis.x * .27, .06, wide);
+    float x = studio.x / (spread * aspect);
     float crest = 0.72 - 0.46 * z - 0.76 * bell(z - 3.65, 1.45)
       + 1.16 * bell(z - 7.6, 2.45) + 3.1 * bell(z + 0.7, 2.)
       - 0.53 * log(1. + exp(clamp(2. * (z - 7.57), -20., 20.))) - 6.5 * arc * bell(z - 3.5, 3.3)
@@ -44,6 +45,7 @@ export const floorLight = `
     vec3 light = foldLight(dx, brightness * trail, warmth, width, hot);
 
     // Reflected strip from the second softbox grazes the contact point.
+    x = q.x / (spread * aspect);
     float back = z - .48 + x * .26 + .073 * x*x + .09 * sin(x + phase);
     float crossFocus = bell(x + 2.15, .55) + bell(x - .53, .75);
     light += foldLight(back, (.1 + crossFocus * 1.6) * bell(x, 6.1)
