@@ -376,7 +376,9 @@ body:has(.reel-screen[open]) :is(.portfolio-overlay,.site-header){opacity:0}
   .growth-overlay .growth-list .section-item-description{font-size:11px}
 }
 @media(max-width:700px){
-  .growth-overlay{background:linear-gradient(90deg,#03040691,transparent);text-shadow:0 1px 5px #030406,0 1px 10px #030406;overflow-y:auto;overscroll-behavior-y:auto}
+  .growth-overlay{height:100%;min-height:100%;background:transparent;text-shadow:0 1px 5px #030406,0 1px 10px #030406;overflow-y:auto;overscroll-behavior-y:auto}
+  /* Cover browser-toolbar expansion without changing the stable text layout. */
+  .growth-overlay::before{content:"";position:fixed;inset:0;min-height:100lvh;z-index:-1;pointer-events:none;background:linear-gradient(90deg,#03040691,transparent);opacity:var(--growth-shade,0)}
   .growth-overlay .chapter-kicker{top:11%;left:6vw;font-size:8px;letter-spacing:.18em}
   .growth-overlay .section-content>h2{top:18%;left:6vw;width:88vw;font-size:clamp(43px,12vw,58px);line-height:.93}
   .growth-overlay .section-lead{top:36%;left:6vw;width:86vw;font-size:clamp(17px,5vw,20px);line-height:1.35}

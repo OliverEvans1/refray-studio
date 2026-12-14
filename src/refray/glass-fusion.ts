@@ -47,7 +47,7 @@ const field = `
     return normalize(n);
   }
 
-  vec3 traceSurface(vec3 ray) {
+  vec4 traceSurface(vec3 ray) {
     // Limit expensive tracing to rays intersecting an inflated bounding sphere.
     float nearT = 1.e4;
     float farT = 0.;
@@ -63,16 +63,18 @@ const field = `
       nearT = min(nearT, t - span);
       farT = max(farT, t + span);
     }
-    if (nearT > farT) discard;
+    if (nearT > farT) return vec4(0., 0., 0., -1.e4);
     float t = nearT;
-    for (int i = 0; i < 48; i++) {
+    float closest = 1.e4;
+    vec3 nearest = ray * t;
+    for (int i = 0; i < 64; i++) {
       float d = unionDistance(ray * t);
-      if (d < .00024) return ray * t;
+      if (d < .00024) return vec4(ray * t, 1.);
+      if (d < closest) { closest = d; nearest = ray * t; }
       t += d;
       if (t > farT) break;
     }
-    discard;
-    return vec3(0.);
+    return vec4(nearest, -closest);
   }
 `;
 

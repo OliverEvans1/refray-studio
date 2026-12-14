@@ -159,8 +159,7 @@ h1 em,h2 em,.hero-manifesto em{font-style:normal;font-weight:900}
 #refray-page .chapter--intelligence[data-sequence-ready] .chapter-subtitle{opacity:var(--bi-subtitle,1);filter:blur(var(--bi-subtitle-blur,0px));transform:translateY(var(--bi-subtitle-rise,0px));will-change:opacity,transform,filter}
 #refray-page .chapter--intelligence[data-sequence-ready] .chapter-foot{position:fixed;opacity:var(--bi-foot,1);filter:blur(var(--bi-foot-blur,0px));transform:translateY(var(--bi-foot-rise,0px));will-change:opacity,transform,filter}
 @media(max-width:900px){
-  body:has(.story-stage[data-scene="1"]) #sphere-canvas{transform:translateY(-40px)}
-  body:has(.story-stage[data-scene="1"]) #sphere-canvas{transform:translateY(-40px)}
+  #sphere-canvas{transform:translateY(var(--hero-canvas-offset,-40px))}
   .chapter--intelligence .chapter-copy--center{width:80vw}
   .orbit-label{font-size:9px}.orbit-label--one{left:18%}.orbit-label--two{left:7%}.orbit-label--three{left:12%}.orbit-label--four{right:7%}.orbit-label--five{right:2%}.orbit-label--six{right:9%}
   .investment-row{grid-template-columns:38px minmax(180px,1.1fr) minmax(190px,1fr) minmax(120px,.8fr) 40px;gap:12px}

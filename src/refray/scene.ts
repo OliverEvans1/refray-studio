@@ -223,6 +223,8 @@ export class RefrayScene {
       this.stage.dataset.scene = String(this.#active + 1);
     }
     const smooth = MathUtils.smoothstep;
+    // Preserve the approved Hero lift, then release it continuously with scroll.
+    this.renderer.domElement.style.setProperty('--hero-canvas-offset', `${-40 * (1 - smooth(progress, .06, .82))}px`);
     this.stage.style.setProperty('--bi-background', String(smooth(progress, .28, .85) * (1 - smooth(progress, 1.15, 1.68))));
     this.stage.style.setProperty('--contact-background', String(smooth(progress, 6.35, 6.96)));
     const clearWash = smooth(progress, 1.44, 1.76) * (1 - smooth(progress, 3.48, 3.86));

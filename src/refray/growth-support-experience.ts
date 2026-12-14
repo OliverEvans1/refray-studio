@@ -51,6 +51,7 @@ export class GrowthSupportExperience {
 
     const t = MathUtils.clamp((progress - 4) / 1.12, 0, 1);
     const transitionOut = 1 - reveal(progress, 5.02, 5.38);
+    this.#overlay.style.setProperty('--growth-shade', String(reveal(progress, 4.64, 4.82) * transitionOut));
     this.#overlay.style.setProperty('--growth-progress', String(t));
     // Complete the reveal before the chapter's resting range.
     this.#overlay.style.setProperty('--growth-label-reveal', String(reveal(t, 0.58, 0.66) * transitionOut));

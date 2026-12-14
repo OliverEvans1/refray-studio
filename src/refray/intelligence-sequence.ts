@@ -46,6 +46,8 @@ export class IntelligenceSequence {
 
   constructor(scene: Scene, studio: GlassStudio) {
     this.#section = requiredElement(document, '#intelligence');
+    // Hide fixed copy before asynchronous shader preparation yields a first paint.
+    ['--bi-heading', '--bi-subtitle', '--bi-kicker', '--bi-foot'].forEach(name => this.#setReveal(name, 0));
     this.#section.dataset.sequenceReady = 'true';
     this.#heroElements = [
       document.querySelector<HTMLElement>('.hero-copy'),
@@ -56,6 +58,7 @@ export class IntelligenceSequence {
     if (labels.length !== NODE_DATA.length) throw new Error('Each analytical node needs a label.');
     this.#labelLayer = document.createElement('div');
     this.#labelLayer.className = 'bi-node-label-layer';
+    labels.forEach(label => { label.style.visibility = 'hidden'; });
     this.#labelLayer.setAttribute('role', 'presentation');
     document.body.appendChild(this.#labelLayer);
     labels.forEach((label) => {

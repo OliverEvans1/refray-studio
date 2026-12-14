@@ -87,10 +87,27 @@ vec3 glassLight(vec3 N,vec3 V,vec3 radial){
 
 void main() {
   #ifdef FUSION
-    vec3 pointVS=traceSurface(normalize(vec3(vClip*uRayScale,-1.)));
+    vec3 rayVS=vec3(vClip*uRayScale,-1.);
+    // MSAA only sees the full-screen quad, not the silhouette inside its shader.
+    // Sample coverage only along that silhouette, keeping interior rays single-pass.
+    vec3 dx=dFdx(rayVS), dy=dFdy(rayVS);
+    vec4 hit=traceSurface(normalize(rayVS));
+    float footprint=max(length(dx),length(dy))*length(hit.xyz);
+    if(hit.w<=0. && -hit.w>footprint) discard;
+    float silhouette=1.;
+    if(hit.w<=0. || abs(dot(unionNormal(hit.xyz),normalize(-hit.xyz)))<.25) {
+      vec3 sum=vec3(0.); float count=0.;
+      for(int s=0;s<4;s++) {
+        vec2 offset=vec2(s==0||s==2?-.25:.25,s<2?-.25:.25);
+        vec4 tap=traceSurface(normalize(rayVS+dx*offset.x+dy*offset.y));
+        if(tap.w>0.) { sum+=tap.xyz; count+=1.; }
+      }
+      if(count==0.) discard;
+      hit.xyz=sum/count;
+      silhouette=count*.25;
+    }
+    vec3 pointVS=hit.xyz;
     vec3 N=unionNormal(pointVS), V=normalize(-pointVS);
-    float incidence=abs(dot(N,V));
-    float silhouette=smoothstep(.0,max(.045,.93*fwidth(incidence)),incidence);
   #elif defined(REEL_SCREEN)
     ${screenSurface}
   #else
@@ -145,6 +162,9 @@ export class GlassStudio {
     };
     const shader = new ShaderMaterial({
       uniforms,
+      // Coverage must blend with the scene instead of overwriting edge pixels.
+      transparent: shape.kind === 'fusion',
+      premultipliedAlpha: shape.kind === 'fusion',
       defines: { ENVMAP_TYPE_CUBE_UV: 1, CUBEUV_MAX_MIP: Math.log2(height/4).toFixed(1),
         CUBEUV_TEXEL_WIDTH: 1/width, CUBEUV_TEXEL_HEIGHT: 1/height,
         ...(shape.kind==='fusion'?{FUSION:1}:shape.kind==='drop'?{SMALL_DROP:1}:shape.kind==='screen'?{REEL_SCREEN:1}:{}) },
