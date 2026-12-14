@@ -39,7 +39,7 @@ jobs:
       - name: Check out the isolated procedural build
         uses: actions/checkout@v4
         with:
-          ref: 2cbb5618aa558cdb94badcbe8265e7fea9cd98bc
+          ref: d8d1467edc48488f6fbca10edc4806389b8b1460
           path: experiment
           persist-credentials: false
       - name: Add Procedural B and verify the original site is unchanged
